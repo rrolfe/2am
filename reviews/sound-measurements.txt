@@ -1,0 +1,20 @@
+Measured from the published one-hour files.
+
+SLEEP: integrated -19.5 LUFS, true peak -7.7 dBFS. Loudness at 0-0:10 -24.1, 1-2min -17.3, 10min -17.9, 30min -20.5, 52min -20.6, 56min -25.3, 58min -35.5, last 30s -57.4
+   loudness 5th-95th pct during steady part: -22.1..-16.8 LUFS; biggest 0.4s rise 1.2 dB (at 1233s)
+   energy by band: 20-100Hz 4%, 100-250Hz 85%, 250-500Hz 8%, 500-1000Hz 2%, 1000-2000Hz 1%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [174.0, 176.0, 172.0, 262.0, 260.0, 131.0] | slow swell periods (s) [23.1, 27.3, 30.0, 33.3, 37.5]
+RELAX: integrated -19.9 LUFS, true peak -3.3 dBFS. Loudness at 0-0:10 -24.2, 1-2min -18.4, 10min -18.0, 30min -20.8, 52min -20.8, 56min -24.7, 58min -34.6, last 30s -56.2
+   loudness 5th-95th pct during steady part: -26.4..-15.8 LUFS; biggest 0.4s rise 2.7 dB (at 2311s)
+   energy by band: 20-100Hz 26%, 100-250Hz 33%, 250-500Hz 21%, 500-1000Hz 10%, 1000-2000Hz 5%, 2000-4000Hz 1%, 4000-12000Hz 0% | strongest tones [324.0, 107.0, 109.0, 217.0, 105.0, 322.0] | slow swell periods (s) [13.0, 15.0, 15.8, 16.7, 18.8]
+CHILL: integrated -23.2 LUFS, true peak -9.4 dBFS. Loudness at 0-0:10 -29.0, 1-2min -22.0, 10min -22.1, 30min -23.6, 52min -23.5, 56min -29.0, 58min -38.3, last 30s -59.6
+   loudness 5th-95th pct during steady part: -25.5..-21.0 LUFS; biggest 0.4s rise 3.2 dB (at 1430s)
+   energy by band: 20-100Hz 5%, 100-250Hz 52%, 250-500Hz 35%, 500-1000Hz 8%, 1000-2000Hz 0%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [297.0, 109.0, 264.0, 111.0, 133.0, 248.0] | slow swell periods (s) [27.3, 30.0, 37.5, 60.0, 75.0]
+BREATHE: integrated -22.5 LUFS, true peak -6.1 dBFS. Loudness at 0-0:10 -29.4, 1-2min -21.5, 10min -21.8, 30min -23.2, 52min -23.2, 56min -27.9, 58min -38.0, last 30s -59.7
+   loudness 5th-95th pct during steady part: -32.9..-18.5 LUFS; biggest 0.4s rise 3.7 dB (at 1781s)
+   energy by band: 20-100Hz 19%, 100-250Hz 35%, 250-500Hz 30%, 500-1000Hz 11%, 1000-2000Hz 3%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [197.0, 297.0, 199.0, 396.0, 299.0, 395.0] | slow swell periods (s) [5.0, 5.1, 9.7, 10.0, 10.3]
+UNWIND: integrated -23.0 LUFS, true peak -9.5 dBFS. Loudness at 0-0:10 -28.3, 1-2min -21.3, 10min -22.0, 30min -23.6, 52min -23.8, 56min -28.7, 58min -38.5, last 30s -60.3
+   loudness 5th-95th pct during steady part: -24.5..-21.1 LUFS; biggest 0.4s rise 0.9 dB (at 1554s)
+   energy by band: 20-100Hz 23%, 100-250Hz 23%, 250-500Hz 15%, 500-1000Hz 14%, 1000-2000Hz 14%, 2000-4000Hz 8%, 4000-12000Hz 1% | strongest tones [285.0, 143.0, 141.0, 283.0, 59.0, 49.0] | slow swell periods (s) [30.0, 33.3, 60.0, 75.0, 100.0]
+COZY: integrated -20.4 LUFS, true peak -6.2 dBFS. Loudness at 0-0:10 -26.1, 1-2min -19.1, 10min -19.6, 30min -20.8, 52min -20.8, 56min -25.5, 58min -35.9, last 30s -57.8
+   loudness 5th-95th pct during steady part: -21.8..-18.8 LUFS; biggest 0.4s rise 3.0 dB (at 1046s)
+   energy by band: 20-100Hz 26%, 100-250Hz 49%, 250-500Hz 18%, 500-1000Hz 4%, 1000-2000Hz 0%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [137.0, 135.0, 205.0, 139.0, 271.0, 273.0] | slow swell periods (s) [2.0, 37.5, 42.9, 50.0]

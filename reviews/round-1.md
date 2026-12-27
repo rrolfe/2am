@@ -11,7 +11,7 @@ Three AI reviewers, working separately, from stills, code and sound measurements
 | One-tap replay of the last mood | Dad | Done |
 | Show "In" and "Out" for the first six breaths | Psychology | Done |
 | Slow Chill down | Psychology | Done, 75% speed |
-| Soften sudden rises in Chill and Cozy | Sleep | Sounds re-made |
+| Soften sudden rises in Chill and Cozy 
 | Make Cozy's crackle clearer | Psychology | Sound re-made |
 | Lower Cozy's flames, less like lava | Psychology | Not done |
 

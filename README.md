@@ -21,6 +21,7 @@ Plain HTML in one file (`index.html`). No build step, no accounts, no tracking.
 - Brightness and last mood are remembered on the device
 - Sound fades in at the start and out over the last 7 minutes; the fade is part of the file, so it does not depend on the page staying awake
 - Box breathing in Focus: 4 in, 4 hold, 4 out, 4 hold, 12 rounds, then it becomes rain
+- Listed first on the "My sites" gallery page (rrolfe/Websites)
 - One round of review, with the main fixes applied (see Decisions)
 - Tested in Chrome at iPhone size, using the standard (H.264) videos
 
@@ -31,7 +32,6 @@ Plain HTML in one file (`index.html`). No build step, no accounts, no tracking.
 - **Second review round not done.** The plan was to send the changes back to the same three reviewers
 - **Cozy's fire** still has tall flames over cracked ground; a reviewer said it looks more like lava than a low fire. Needs a re-render
 - **Landscape videos** not made. Sideways phones and desktops show a cropped portrait video
-- **Not on the "My sites" gallery page**, because existing repositories were left alone
 - **GitHub Pages** may still need switching on: Settings, Pages, Deploy from a branch, `main`, `/ (root)`
 
 ## Decisions
