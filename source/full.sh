@@ -1,0 +1,1 @@
+mkdir -p snd; for s in $@; do ./aud $s 3600 $(grep "^$s " gains|cut -d' ' -f2) | ffmpeg -v error -y -f f32le -ar 32000 -ac 2 -i - -c:a aac -b:a 64k -movflags +faststart -metadata title="$s" snd/$s.m4a; echo aud $s; done

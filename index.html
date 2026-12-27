@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en" style="background:#000">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="2 a.m.">
+<title>2 a.m.</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="preload" href="img/averia.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face{font-family:Averia;src:url(img/averia.woff2) format("woff2");font-display:block}
+  :root{--ink:#c48f5e;--soft:#9d7250;--line:#3a2619}
+  *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;background:#000;color:var(--ink);overscroll-behavior:none}
+  body{font:17px/1.35 Averia,Georgia,serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;touch-action:manipulation}
+  :focus-visible{outline:2px solid var(--soft);outline-offset:-4px}
+
+  /* picker */
+  #pick{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 18px) 0 calc(env(safe-area-inset-bottom) + 6px)}
+  #pick h1{font-weight:400;font-size:17px;line-height:1.4;color:var(--soft);padding:0 24px 16px;max-width:34em}
+  #again{margin:0 24px 14px;min-height:56px;padding:0 18px;border:1px solid var(--line);border-radius:4px;font-size:20px;align-self:flex-start}
+  #moods{flex:1;display:grid;grid-template-rows:repeat(7,minmax(86px,1fr));list-style:none;padding:0}
+  #moods li{display:grid}
+  .mood{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:10px 24px;isolation:isolate}
+  .mood img{position:absolute;top:0;right:0;width:72%;height:100%;object-fit:cover;object-position:50% var(--at);z-index:-2;filter:brightness(.78);transition:filter .5s}
+  .mood::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#000,transparent 26%,transparent 74%,#000),linear-gradient(90deg,#000 28%,rgba(0,0,0,.62) 50%,transparent 78%)}
+  .mood b{font-weight:400;font-size:34px;line-height:1.1;letter-spacing:-.01em}
+  .mood i{font-style:normal;white-space:nowrap}
+  .mood span{color:var(--soft);font-size:16px;max-width:17.5em}
+  .mood:active img{filter:brightness(1.15)}
+  @media(hover:hover){.mood:hover img{filter:brightness(1.05)}}
+  #add{display:none;padding:12px 24px 8px;color:var(--soft);font-size:15px;align-items:center;gap:16px}
+  #add.on{display:flex}
+  #add button{color:var(--ink);padding:12px 0 12px 12px;margin-left:auto;flex:none}
+  @media(min-aspect-ratio:1/1){
+    #moods{grid-template-rows:1fr;grid-template-columns:repeat(7,1fr);min-height:230px}
+    .mood{justify-content:flex-end;padding:20px 18px 26px}
+    .mood img{object-position:50% 50%;width:100%}
+    .mood::before{background:linear-gradient(90deg,#000,transparent 14%,transparent 86%,#000),linear-gradient(transparent 30%,rgba(0,0,0,.82) 78%,#000)}
+    .mood b{font-size:clamp(24px,2.7vw,40px)}
+    .mood i{font-style:normal;white-space:nowrap}
+  .mood span{font-size:clamp(14px,1.15vw,17px);min-height:4.1em}
+  }
+
+  /* player */
+  #play{position:fixed;inset:0;background:#000;display:none;overflow:hidden}
+  #play.on{display:block}
+  #play.idle{cursor:none}
+  #play video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 3s ease}
+  #play.lit video{opacity:1}
+  #play.dark video{opacity:0;transition-duration:2.5s}
+  #shade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+  #hush{position:absolute;inset:0;width:100%;height:100%;cursor:inherit}
+  #say{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 13vh);text-align:center;padding:0 32px;font-size:20px;opacity:0;transition:opacity 1.6s;pointer-events:none;text-shadow:0 0 18px #000,0 0 6px #000}
+  #say.on{opacity:.9}
+  #guide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity 3s}
+  #guide.on{opacity:1}
+  #guide svg{position:absolute;width:min(62vw,46vh);overflow:visible;display:none}
+  #guide.box{background:radial-gradient(circle,rgba(0,0,0,.72) 25%,transparent 75%)}
+  #guide.box svg{display:block}
+  #guide b{font-weight:400;font-size:30px;text-shadow:0 0 16px #000,0 0 5px #000}
+  #bar{position:absolute;left:0;right:0;bottom:0;padding:90px 24px calc(env(safe-area-inset-bottom) + 22px);background:linear-gradient(transparent,rgba(0,0,0,.86) 34%,#000);opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s}
+  #bar.on{opacity:1;visibility:visible}
+  #bar>div{max-width:520px;margin:auto}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+  .head b{font-weight:400;font-size:28px}
+  .head span{color:var(--soft);font-size:15px;text-align:right}
+  .keys{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  .keys button{min-height:58px;border:1px solid var(--line);border-radius:4px;text-align:center;font-size:18px;background:rgba(0,0,0,.4)}
+  .keys button:active{background:var(--line)}
+  .keys .main{grid-column:1/-1;min-height:68px;font-size:22px}
+  label{display:flex;align-items:center;gap:16px;margin-top:16px;color:var(--soft);min-height:48px}
+  input[type=range]{flex:1;-webkit-appearance:none;appearance:none;background:none;height:48px;margin:0;min-width:0}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--line);border-radius:2px}
+  input[type=range]::-moz-range-track{height:4px;background:var(--line);border-radius:2px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--soft);margin-top:-13px;border:0}
+  input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:var(--soft);border:0}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="pick">
+  <h1>Pick a mood. It plays for an hour, then fades out on its own.</h1>
+  <button id="again" type="button" hidden></button>
+  <ul id="moods"></ul>
+  <div id="add"><span>To fill the whole screen, tap Share, then Add to Home Screen.</span><button type="button">Got it</button></div>
+</main>
+
+<section id="play" aria-label="Now playing">
+  <video id="vid" muted loop playsinline webkit-playsinline disablepictureinpicture preload="none"></video>
+  <div id="shade"></div>
+  <button id="hush" type="button" aria-label="Show controls"></button>
+  <div id="guide"><svg viewBox="0 0 200 200" aria-hidden="true"><rect x="8" y="8" width="184" height="184" rx="10" fill="none" stroke="#5a3b26" stroke-width="2"/><circle id="dot" r="7" fill="#d9a06c"/></svg><b id="word"></b></div>
+  <p id="say" role="status"></p>
+  <div id="bar"><div>
+    <div class="head"><b id="name"></b><span id="left"></span></div>
+    <label>Brightness <input id="dim" type="range" min="6" max="100" value="100"></label>
+    <div class="keys">
+      <button class="main" id="pause" type="button">Pause</button>
+      <button id="black" type="button">Black screen</button>
+      <button id="full" type="button" hidden>Full screen</button>
+      <button id="back" type="button">All moods</button>
+    </div>
+  </div></div>
+</section>
+<audio id="aud" preload="none"></audio>
+
+<script>
+const MOODS=[
+  {id:'sleep',  name:'Sleep',  line:'Fog moving through dark hills, a deep hum', hz:174, at:'64%'},
+  {id:'relax',  name:'Relax',  line:'Slow waves under a low moon', hz:432, at:'23%'},
+  {id:'chill',  rate:.75,  name:'Chill',  line:'Drifting silk and soft, slow chords', hz:528, at:'50%'},
+  {id:'breathe',name:'Breathe',line:'For a racing mind. In for 4, out for 6', slow:0, hz:396, at:'50%', say:'Breathe in as it grows, out as it fades'},
+  {id:'unwind', name:'Unwind', line:'Rain on the window, city lights', hz:285, at:'72%'},
+  {id:'cozy',   name:'Cozy',   line:'A low fire with a soft crackle', hz:136, at:'84%'},
+  {id:'focus',  name:'Focus', use:'unwind', line:'Box breathing, 4-4-4-4, for about 3 minutes. Then rain.', hz:285, at:'40%', say:'Skip the holds if they feel uncomfortable. Stop if you feel dizzy.'}
+];
+const $=id=>document.getElementById(id);
+const pick=$('pick'),play=$('play'),vid=$('vid'),aud=$('aud'),bar=$('bar'),shade=$('shade'),say=$('say'),dim=$('dim');
+// The picture fades to black after this many minutes; the sound plays on. A tap brings it back. 0 = never.
+const PICTURE_MIN=10;
+const keep={get(k){try{return localStorage.getItem('2am-'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('2am-'+k,v)}catch(e){}}};
+let seen=0,cur=null,lock=null,hideT=0,sayT=0,black=false,ended=false;
+
+$('moods').innerHTML=MOODS.map((m,i)=>`<li><button class="mood" type="button" data-i="${i}" style="--at:${m.at}"><img src="img/${m.use||m.id}.jpg" alt=""><b>${m.name}</b><span>${m.line}</span></button></li>`).join('');
+$('moods').addEventListener('click',e=>{const b=e.target.closest('.mood');if(b)start(MOODS[b.dataset.i]);});
+
+function offer(){const m=MOODS.find(x=>x.id===keep.get('last'));$('again').hidden=!m;if(m)$('again').textContent=`Play ${m.name} again`;}
+$('again').addEventListener('click',()=>{const m=MOODS.find(x=>x.id===keep.get('last'));if(m)start(m);});
+offer();
+function setVideo(m,at){
+  const o='p',f=m.use||m.id;   // portrait files only for now; add '-l' files for landscape here
+  vid.innerHTML='';
+  [[`video/${f}-${o}-hevc.mp4`,'video/mp4; codecs="hvc1.2.4.L123.90"'],[`video/${f}-${o}.mp4`,'video/mp4']].forEach(([src,type])=>{
+    const s=document.createElement('source');s.src=src;s.type=type;vid.append(s);});
+  vid.poster=`img/${f}.jpg`;
+  vid.load();vid.defaultPlaybackRate=vid.playbackRate=m.rate||1;
+  if(at)vid.addEventListener('loadedmetadata',()=>{try{vid.currentTime=at%60}catch(e){}},{once:true});
+}
+function start(m){
+  cur=m;ended=false;black=false;
+  play.className='on';seen=0;clearTimeout(blackT);vid.style.transitionDuration='';keep.set('last',m.id);
+  setVideo(m);
+  const snd=`sound/${m.use||m.id}.m4a`;
+  if(!aud.src.endsWith('/'+snd))aud.src=snd;
+  try{aud.currentTime=0}catch(e){}
+  // both must start inside the tap, or phones block the sound
+  const a=aud.play(),v=vid.play();
+  if(v)v.catch(()=>{});
+  if(a)a.catch(err=>{if(cur&&err.name!=='AbortError')trouble();});
+  goFull();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>play.classList.add('lit')));
+  pick.inert=true;
+  if(!history.state||!history.state.playing)history.pushState({playing:1},'');
+  $('name').textContent=m.name;tick();label();hideBar(true);
+  const first=!keep.get('tip');
+  tell(m.say||(first?'Tap anywhere for controls':m.name),m.say?9000:4200);
+  keep.set('tip','1');
+  if('mediaSession' in navigator){
+    navigator.mediaSession.metadata=new MediaMetadata({title:m.name,artist:'2 a.m.',artwork:[{src:new URL(`img/${m.use||m.id}-art.jpg`,location).href,sizes:'512x512',type:'image/jpeg'}]});
+  }
+  awake();
+}
+function stop(){
+  if(!cur)return;
+  cur=null;aud.pause();vid.pause();
+  play.className='';$('guide').className='';bar.classList.remove('on');say.classList.remove('on');
+  vid.innerHTML='';vid.removeAttribute('poster');vid.load();
+  pick.inert=false;sleepy();offer();
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+function leave(){if(history.state&&history.state.playing)history.back();else stop();}
+addEventListener('popstate',()=>stop());
+
+function tell(t,ms){clearTimeout(sayT);say.textContent=t;say.classList.add('on');sayT=setTimeout(()=>say.classList.remove('on'),ms);}
+function trouble(){clearTimeout(sayT);say.textContent='The sound did not load. Check your connection, then tap Play.';say.classList.add('on');showBar(true);}
+aud.addEventListener('error',()=>{if(cur)trouble();});
+
+function showBar(stay){bar.classList.add('on');play.classList.remove('idle');say.classList.remove('on');clearTimeout(hideT);if(!stay)hideT=setTimeout(hideBar,6000);}
+function hideBar(){clearTimeout(hideT);bar.classList.remove('on');play.classList.add('idle');}
+$('hush').addEventListener('click',()=>{
+  if(black){setBlack(false);showBar(ended);return;}
+  bar.classList.contains('on')?hideBar():showBar(ended||aud.paused);
+});
+bar.addEventListener('pointerdown',()=>showBar(ended||aud.paused));
+
+function label(){
+  $('pause').textContent=ended?'Play again':aud.paused?'Play':'Pause';
+  $('black').textContent='Black screen';
+}
+$('pause').addEventListener('click',()=>{
+  if(ended){start(cur);return;}
+  if(aud.paused){const p=aud.play();if(p)p.catch(trouble);vid.play().catch(()=>{});awake();showBar();}
+  else{aud.pause();vid.pause();sleepy();showBar(true);}
+});
+aud.addEventListener('play',label);aud.addEventListener('pause',label);
+function tick(){$('left').textContent=ended?'Finished':cur?cur.hz+' Hz, fades out on its own':'';}
+aud.addEventListener('timeupdate',()=>{
+  inStep();guide();
+  if(cur&&PICTURE_MIN&&!black&&!ended&&!bar.classList.contains('on')&&aud.currentTime-seen>PICTURE_MIN*60)setBlack(true,60);
+});
+// keep the rings and the breathing sound together (the breath repeats every 10 s)
+function inStep(){
+  if(!cur||cur.id!=='breathe'||vid.paused||vid.readyState<3)return;
+  let d=((aud.currentTime-vid.currentTime)%10+15)%10-5;
+  if(Math.abs(d)>1.2){vid.currentTime=(vid.currentTime+d+60)%60;vid.playbackRate=1;}
+  else vid.playbackRate=1+Math.max(-.05,Math.min(.05,d*.1));
+}
+/* Breathing words, timed from the sound so they pause with it.
+   Breathe: six rounds of in 4, out 6. Focus: twelve rounds of box breathing (in, hold, out, hold, 4 s each). */
+const LEAD=8,ROUNDS=12;
+function guide(){
+  const g=$('guide');if(!cur)return;const t=aud.currentTime;
+  if(cur.id==='breathe'){
+    const on=t<60&&t>.2;g.className=on?'on':'';if(on)$('word').textContent=t%10<4?'In':'Out';
+  }else if(cur.id==='focus'){
+    const b=t-LEAD,on=b>-3&&b<ROUNDS*16;g.className=on?'on box':t<LEAD?'box':g.className.replace('on','').trim();
+    if(on)$('word').textContent=b<0?'Ready':['In','Hold','Out','Hold'][Math.floor(b/4)%4];
+  }else g.className='';
+}
+(function trace(){
+  if(cur&&cur.id==='focus'&&$('guide').classList.contains('on')){
+    const b=Math.max(0,aud.currentTime-LEAD),side=Math.floor(b/4)%4,f=(b%4)/4,p=8+184*f,q=192-184*f;
+    const [x,y]=[[8,q],[p,8],[192,p],[q,192]][side];
+    $('dot').setAttribute('cx',x);$('dot').setAttribute('cy',y);
+  }
+  requestAnimationFrame(trace);
+})();
+aud.addEventListener('ended',()=>{
+  if(!cur)return;
+  ended=true;label();tick();hideBar();
+  play.classList.add('dark');setTimeout(()=>{if(ended)vid.pause();},3000);sleepy();
+});
+
+let blackT=0;
+function setBlack(on,secs=2.5){
+  black=on;clearTimeout(blackT);vid.style.transitionDuration=on?secs+'s':'';
+  play.classList.toggle('dark',on);seen=aud.currentTime;
+  if(on){hideBar();blackT=setTimeout(()=>{if(black){vid.pause();sleepy();}},secs*1000+200);}
+  else if(cur&&!aud.paused&&!ended){vid.play().catch(()=>{});awake();}
+}
+$('black').addEventListener('click',()=>{setBlack(true);tell('Sound stays on. Tap to bring the picture back.',3500);});
+$('back').addEventListener('click',leave);
+
+function setDim(v){shade.style.opacity=(1-v/100).toFixed(3);}
+dim.value=keep.get('dim')||60;setDim(dim.value);
+dim.addEventListener('input',()=>{setDim(dim.value);keep.set('dim',dim.value);showBar();});
+
+/* full screen: the page itself where the phone allows it, otherwise the video */
+const canPage=!!(document.fullscreenEnabled&&play.requestFullscreen);
+const alone=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone===true;
+function goFull(){if(canPage&&!alone&&!document.fullscreenElement)play.requestFullscreen({navigationUI:'hide'}).catch(()=>{});}
+const full=$('full');
+full.hidden=alone||!(canPage||vid.webkitEnterFullscreen);
+if(full.hidden)$('back').style.gridColumn='auto';else $('back').style.gridColumn='1/-1';
+full.addEventListener('click',()=>{
+  if(canPage){document.fullscreenElement?document.exitFullscreen():goFull();}
+  else try{vid.webkitEnterFullscreen()}catch(e){}
+  hideBar();
+});
+vid.addEventListener('webkitendfullscreen',()=>{if(cur&&!aud.paused)setTimeout(()=>vid.play().catch(()=>{}),300);});
+
+/* keep the screen on while the picture plays, let it go when it ends */
+async function awake(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null;});if(!cur||aud.paused||black)sleepy();}}catch(e){}}
+function sleepy(){if(lock){lock.release().catch(()=>{});lock=null;}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cur&&!aud.paused&&!black){vid.play().catch(()=>{});awake();}});
+if('mediaSession' in navigator){
+  navigator.mediaSession.setActionHandler('play',()=>{aud.play();if(!black)vid.play().catch(()=>{});});
+  navigator.mediaSession.setActionHandler('pause',()=>{aud.pause();vid.pause();});
+}
+addEventListener('keydown',e=>{if(!cur)return;if(e.key==='Escape'&&!document.fullscreenElement)leave();else if(!bar.classList.contains('on')&&(e.key===' '||e.key==='Enter')){showBar();}});
+
+/* iPhone in the browser: say how to get rid of the address bar */
+const iphone=/iPhone|iPod/.test(navigator.userAgent);
+if(iphone&&!alone&&!canPage&&!keep.get('added'))$('add').classList.add('on');
+$('add').querySelector('button').addEventListener('click',()=>{$('add').classList.remove('on');keep.set('added','1');});
+if(history.state&&history.state.playing)history.replaceState(null,'');
+</script>
+</body>
+</html>
