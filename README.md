@@ -1,5 +1,7 @@
 # 2 a.m.
 
+Live at https://rrolfe.github.io/2am/ (GitHub Pages, `main`, root)
+
 A relaxation page for the middle of the night. Pick a mood, and a dim full-screen video plays with an hour of matching sound that fades out on its own.
 
 Plain HTML in one file (`index.html`). No build step, no accounts, no tracking.
@@ -32,7 +34,6 @@ Plain HTML in one file (`index.html`). No build step, no accounts, no tracking.
 - **Second review round not done.** The plan was to send the changes back to the same three reviewers
 - **Cozy's fire** still has tall flames over cracked ground; a reviewer said it looks more like lava than a low fire. Needs a re-render
 - **Landscape videos** not made. Sideways phones and desktops show a cropped portrait video
-- **GitHub Pages** may still need switching on: Settings, Pages, Deploy from a branch, `main`, `/ (root)`
 
 ## Decisions
 
