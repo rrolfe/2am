@@ -46,6 +46,7 @@
     .mood{justify-content:flex-end;padding:20px 18px 26px}
     .mood img{object-position:50% 50%;width:100%}
     .mood::before{background:linear-gradient(90deg,#000,transparent 14%,transparent 86%,#000),linear-gradient(transparent 30%,rgba(0,0,0,.82) 78%,#000)}
+    .mood[data-i="5"] img{transform:translateY(-25%)}
     .mood b{font-size:clamp(24px,2.7vw,40px)}
     .mood i{font-style:normal;white-space:nowrap}
   .mood span{font-size:clamp(14px,1.15vw,17px);min-height:4.1em}
@@ -64,9 +65,11 @@
   #say.on{opacity:.9}
   #guide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity 3s}
   #guide.on{opacity:1}
-  #guide svg{position:absolute;width:min(62vw,46vh);overflow:visible;display:none}
-  #guide.box{background:radial-gradient(circle,rgba(0,0,0,.72) 25%,transparent 75%)}
-  #guide.box svg{display:block}
+  #play.dark #guide{opacity:0}
+  #veil{position:absolute;inset:0;background:#000;pointer-events:none;opacity:0}
+  #box{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity 2.5s}
+  #box.on{opacity:var(--lit,1)}
+  #play.dark #box{opacity:0}
   #guide b{font-weight:400;font-size:30px;text-shadow:0 0 16px #000,0 0 5px #000}
   #bar{position:absolute;left:0;right:0;bottom:0;padding:90px 24px calc(env(safe-area-inset-bottom) + 22px);background:linear-gradient(transparent,rgba(0,0,0,.86) 34%,#000);opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s}
   #bar.on{opacity:1;visibility:visible}
@@ -99,7 +102,9 @@
   <video id="vid" muted loop playsinline webkit-playsinline disablepictureinpicture preload="none"></video>
   <div id="shade"></div>
   <button id="hush" type="button" aria-label="Show controls"></button>
-  <div id="guide"><svg viewBox="0 0 200 200" aria-hidden="true"><rect x="8" y="8" width="184" height="184" rx="10" fill="none" stroke="#5a3b26" stroke-width="2"/><circle id="dot" r="7" fill="#d9a06c"/></svg><b id="word"></b></div>
+  <div id="veil"></div>
+  <canvas id="box" aria-hidden="true"></canvas>
+  <div id="guide"><b id="word"></b></div>
   <p id="say" role="status"></p>
   <div id="bar"><div>
     <div class="head"><b id="name"></b><span id="left"></span></div>
@@ -114,15 +119,16 @@
 </section>
 <audio id="aud" preload="none"></audio>
 
+<script src="box.js"></script>
 <script>
 const MOODS=[
-  {id:'sleep',  name:'Sleep',  line:'Fog moving through dark hills, a deep hum', hz:174, at:'64%'},
-  {id:'relax',  name:'Relax',  line:'Slow waves under a low moon', hz:432, at:'23%'},
-  {id:'chill',  rate:.75,  name:'Chill',  line:'Drifting silk and soft, slow chords', hz:528, at:'50%'},
+  {id:'sleep',  name:'Sleep',  line:'Fog over dark hills and a steady, quiet hush', hz:174, at:'64%'},
+  {id:'relax',  name:'Relax',  line:'Ocean waves under a low moon', hz:432, at:'23%'},
+  {id:'chill',  rate:.75,  name:'Chill',  line:'Drifting silk and soft, slow piano', hz:528, at:'50%'},
   {id:'breathe',name:'Breathe',line:'For a racing mind. In for 4, out for 6', slow:0, hz:396, at:'50%', say:'Breathe in as it grows, out as it fades'},
   {id:'unwind', name:'Unwind', line:'Rain on the window, city lights', hz:285, at:'72%'},
   {id:'cozy',   name:'Cozy',   line:'A low fire with a soft crackle', hz:136, at:'84%'},
-  {id:'focus',  name:'Focus', use:'unwind', line:'Box breathing, 4-4-4-4, for about 3 minutes. Then rain.', hz:285, at:'40%', say:'Skip the holds if they feel uncomfortable. Stop if you feel dizzy.'}
+  {id:'focus',  name:'Focus', use:'unwind', snd:'focus', line:'Box breathing with a soft chime every 4 seconds. Then rain.', hz:285, at:'40%', say:'Skip the holds if they feel uncomfortable. Stop if you feel dizzy.'}
 ];
 const $=id=>document.getElementById(id);
 const pick=$('pick'),play=$('play'),vid=$('vid'),aud=$('aud'),bar=$('bar'),shade=$('shade'),say=$('say'),dim=$('dim');
@@ -142,6 +148,8 @@ function setVideo(m,at){
   vid.innerHTML='';
   [[`video/${f}-${o}-hevc.mp4`,'video/mp4; codecs="hvc1.2.4.L123.90"'],[`video/${f}-${o}.mp4`,'video/mp4']].forEach(([src,type])=>{
     const s=document.createElement('source');s.src=src;s.type=type;vid.append(s);});
+  // on wide screens the portrait video is cropped: keep the fire and the moon in view
+  vid.style.objectPosition={cozy:'50% 86%',relax:'50% 27%'}[f]||'';
   vid.poster=`img/${f}.jpg`;
   vid.load();vid.defaultPlaybackRate=vid.playbackRate=m.rate||1;
   if(at)vid.addEventListener('loadedmetadata',()=>{try{vid.currentTime=at%60}catch(e){}},{once:true});
@@ -150,7 +158,7 @@ function start(m){
   cur=m;ended=false;black=false;
   play.className='on';seen=0;clearTimeout(blackT);vid.style.transitionDuration='';keep.set('last',m.id);
   setVideo(m);
-  const snd=`sound/${m.use||m.id}.m4a`;
+  const snd=`sound/${m.snd||m.id}.m4a`;
   if(!aud.src.endsWith('/'+snd))aud.src=snd;
   try{aud.currentTime=0}catch(e){}
   // both must start inside the tap, or phones block the sound
@@ -164,7 +172,7 @@ function start(m){
   $('name').textContent=m.name;tick();label();hideBar(true);
   const first=!keep.get('tip');
   tell(m.say||(first?'Tap anywhere for controls':m.name),m.say?9000:4200);
-  keep.set('tip','1');
+  if(!m.say)keep.set('tip','1');
   if('mediaSession' in navigator){
     navigator.mediaSession.metadata=new MediaMetadata({title:m.name,artist:'2 a.m.',artwork:[{src:new URL(`img/${m.use||m.id}-art.jpg`,location).href,sizes:'512x512',type:'image/jpeg'}]});
   }
@@ -173,7 +181,7 @@ function start(m){
 function stop(){
   if(!cur)return;
   cur=null;aud.pause();vid.pause();
-  play.className='';$('guide').className='';bar.classList.remove('on');say.classList.remove('on');
+  play.className='';$('guide').className='';$('box').className='';bar.classList.remove('on');say.classList.remove('on');
   vid.innerHTML='';vid.removeAttribute('poster');vid.load();
   pick.inert=false;sleepy();offer();
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
@@ -215,26 +223,32 @@ function inStep(){
   if(Math.abs(d)>1.2){vid.currentTime=(vid.currentTime+d+60)%60;vid.playbackRate=1;}
   else vid.playbackRate=1+Math.max(-.05,Math.min(.05,d*.1));
 }
-/* Breathing words, timed from the sound so they pause with it.
-   Breathe: six rounds of in 4, out 6. Focus: twelve rounds of box breathing (in, hold, out, hold, 4 s each). */
-const LEAD=8,ROUNDS=12;
+/* Breathe: "In" and "Out" for the first six breaths, timed from the sound. */
 function guide(){
-  const g=$('guide');if(!cur)return;const t=aud.currentTime;
-  if(cur.id==='breathe'){
-    const on=t<60&&t>.2;g.className=on?'on':'';if(on)$('word').textContent=t%10<4?'In':'Out';
-  }else if(cur.id==='focus'){
-    const b=t-LEAD,on=b>-3&&b<ROUNDS*16;g.className=on?'on box':t<LEAD?'box':g.className.replace('on','').trim();
-    if(on)$('word').textContent=b<0?'Ready':['In','Hold','Out','Hold'][Math.floor(b/4)%4];
-  }else g.className='';
+  const t=aud.currentTime,on=!!cur&&cur.id==='breathe'&&t>.2&&t<60;
+  $('guide').className=on?'on':'';if(on)$('word').textContent=t%10<4?'In':'Out';
 }
-(function trace(){
-  if(cur&&cur.id==='focus'&&$('guide').classList.contains('on')){
-    const b=Math.max(0,aud.currentTime-LEAD),side=Math.floor(b/4)%4,f=(b%4)/4,p=8+184*f,q=192-184*f;
-    const [x,y]=[[8,q],[p,8],[192,p],[q,192]][side];
-    $('dot').setAttribute('cx',x);$('dot').setAttribute('cy',y);
-  }
+/* Focus: twelve rounds of box breathing (in, hold, out, hold, 4 s each), drawn by box.js.
+   The chimes are part of sound/focus.m4a: the first is at LEAD seconds, then every 4. Keep the two in step. */
+const LEAD=8,BOX_END=200,box=$('box'),pen=box.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)');
+let boxT=0,boxAt=0;
+function trace(now){
   requestAnimationFrame(trace);
-})();
+  // audio clocks move in small jumps, so run a smooth clock and steer it towards the sound
+  const dt=Math.min(.1,(now-boxAt)/1000),real=aud.currentTime;boxAt=now;
+  if(!aud.paused&&aud.readyState>2)boxT+=dt;
+  const d=real-boxT;boxT=Math.abs(d)>.25?real:boxT+d*.05;
+  const on=!!cur&&cur.id==='focus'&&boxT<LEAD+BOX_END&&!ended;
+  box.classList.toggle('on',on);
+  // the rain is nearly hidden behind the box, and comes back as it ends
+  $('veil').style.opacity=on?(.9*Math.min(1,(LEAD+BOX_END-boxT)/8)).toFixed(3):0;
+  if(!on||black)return;
+  const w=box.clientWidth,h=box.clientHeight,k=Math.min(devicePixelRatio||1,2),W=Math.round(w*k),H=Math.round(h*k);
+  if(box.width!==W||box.height!==H){box.width=W;box.height=H;}
+  pen.setTransform(k,0,0,k,0,0);pen.clearRect(0,0,w,h);
+  boxDraw(pen,w,h,boxT-LEAD,still.matches);
+}
+requestAnimationFrame(trace);
 aud.addEventListener('ended',()=>{
   if(!cur)return;
   ended=true;label();tick();hideBar();
@@ -251,7 +265,7 @@ function setBlack(on,secs=2.5){
 $('black').addEventListener('click',()=>{setBlack(true);tell('Sound stays on. Tap to bring the picture back.',3500);});
 $('back').addEventListener('click',leave);
 
-function setDim(v){shade.style.opacity=(1-v/100).toFixed(3);}
+function setDim(v){shade.style.opacity=(1-v/100).toFixed(3);play.style.setProperty('--lit',(.4+.6*v/100).toFixed(3));}
 dim.value=keep.get('dim')||60;setDim(dim.value);
 dim.addEventListener('input',()=>{setDim(dim.value);keep.set('dim',dim.value);showBar();});
 

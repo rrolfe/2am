@@ -1,3 +1,5 @@
+/* Makes the sounds.  ./aud mood seconds [gain] [start-second]  ->  32 kHz stereo float on stdout
+   moods: sleep relax chill breathe unwind cozy focus */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,105 +8,161 @@
 #define SR 32000
 #define TAU 6.283185307179586
 #define FOR(i,n) for(int i=0;i<(n);i++)
+enum{SLEEP,RELAX,CHILL,BREATHE,UNWIND,COZY,FOCUS};
+static const char*NAME[]={"sleep","relax","chill","breathe","unwind","cozy","focus"};
+
+/* ---- random, helpers ---- */
 static uint64_t s0=0x9E3779B97F4A7C15ull;
 static inline uint64_t nx(){s0^=s0<<13;s0^=s0>>7;s0^=s0<<17;return s0;}
 static inline float U(){return (nx()>>40)/16777216.f;}
 static inline float N(){return U()+U()-1.f;}
 static float G(){return sqrtf(-2*logf(U()+1e-9f))*cosf(TAU*U());}
+static float wait_(float rate){return -logf(U()+1e-7f)/rate;}      /* gap between random events */
 static inline float cl(float x){return x<0?0:x>1?1:x;}
 static inline float ss(float a,float b,float x){x=cl((x-a)/(b-a));return x*x*(3-2*x);}
-typedef struct{float a[7];}Pk;
-static inline float pink(Pk*p,float w){float*b=p->a;b[0]=.99765f*b[0]+w*.0990460f;b[1]=.96300f*b[1]+w*.2965164f;b[2]=.57000f*b[2]+w*1.0526913f;return (b[0]+b[1]+b[2]+w*.1848f)*.25f;}
-typedef struct{float l,b;}Sv; /* chamberlin/TPT svf */
-static inline void svf(Sv*s,float x,float fc,float q,float*lp,float*bp,float*hp){float g=tanf(M_PI*fc/SR),k=1/q;float a1=1/(1+g*(g+k));float v1=a1*(s->l+g*(x-s->b)),v2=s->b+g*v1;s->l=2*v1-s->l;s->b=2*v2-s->b;*lp=v2;*bp=v1*k;*hp=x-k*v1-v2;}
-static inline float op(float*z,float x,float k){*z+=k*(x-*z);return *z;}
+static inline float mix(float a,float b,float t){return a+(b-a)*t;}
 static float kk(float fc){return 1-expf(-TAU*fc/SR);}
-/* reverb */
-#define NL 8
-static int L[NL]={1801,2129,2473,2819,3181,3547,3967,4363};static float*dl[NL];static int di[NL];static float lz[NL],rg,rd;
-static void rvinit(float t60,float damp){FOR(i,NL){dl[i]=calloc(L[i],4);}rg=t60;rd=kk(damp);}
-static void rv(float inl,float inr,float*ol,float*or_){float y[NL],s=0;FOR(i,NL){y[i]=dl[i][di[i]];}
-  FOR(i,NL){op(&lz[i],y[i],rd);y[i]=lz[i]*powf(10,-3.f*L[i]/(rg*SR));s+=y[i];}s*=2.f/NL;
-  FOR(i,NL){dl[i][di[i]]=(y[i]-s)+((i&1)?inr:inl)*.5f+1e-20f;if(++di[i]>=L[i])di[i]=0;}
-  *ol=(y[0]+y[2]-y[4]+y[6])*.6f;*or_=(y[1]+y[3]-y[5]+y[7])*.6f;}
-/* oscillators */
-typedef struct{double pl,pr,fl,fr;float a,per,ph,dep;}Os;static Os os[64];static int no;
-static void osc(double f,float a,double det,float per,float dep){os[no++]=(Os){U(),U(),(f-det/2)/SR,(f+det/2)/SR,a,per,U()*TAU,dep};}
+static inline float op(float*z,float x,float k){*z+=k*(x-*z);return *z;}
 static float sn[4097];static inline float S(double p){p-=floor(p);float x=p*4096;int i=x;float f=x-i;return sn[i]+f*(sn[i+1]-sn[i]);}
-static float oa[64];
-static void oscs(double t,int upd,float*l,float*r,const float*mul){float a=0,b=0;FOR(i,no){Os*o=&os[i];if(upd)oa[i]=o->a*(1-o->dep+o->dep*(.5+.5*sin(TAU*t/o->per+o->ph)))*(mul?mul[i]:1);
-   o->pl+=o->fl;o->pr+=o->fr;if(o->pl>1)o->pl-=1;if(o->pr>1)o->pr-=1;a+=oa[i]*S(o->pl);b+=oa[i]*S(o->pr);}*l=a;*r=b;}
-/* events (drops, plucks, crackles) */
-typedef struct{int on,type;float a,pl,pr,d,e,at;double p,f,chirp;float z;Sv sv;float fc,q;}Ev;static Ev ev[96];
-static Ev*newev(){FOR(i,96)if(!ev[i].on){memset(&ev[i],0,sizeof(Ev));ev[i].on=1;ev[i].e=1;return&ev[i];}return 0;}
-static void pan(Ev*e,float p){e->pl=cosf(p*M_PI/2);e->pr=sinf(p*M_PI/2);}
-static float br(double t){double p=fmod(t,10);return p<4?.5-.5*cos(M_PI*p/4):.5+.5*cos(M_PI*(p-4)/6);}
+typedef struct{float a[3];}Pk;
+static inline float pink(Pk*p,float w){float*b=p->a;b[0]=.99765f*b[0]+w*.0990460f;b[1]=.96300f*b[1]+w*.2965164f;b[2]=.57000f*b[2]+w*1.0526913f;return (b[0]+b[1]+b[2]+w*.1848f)*.25f;}
+/* state-variable filter; fset() at control rate, frun() per sample */
+typedef struct{float l,b,g,k,a1;}Fl;typedef struct{float lp,bp,hp;}Fo;
+static inline void fset(Fl*s,float fc,float q){s->g=tanf(M_PI*fc/SR);s->k=1/q;s->a1=1/(1+s->g*(s->g+s->k));}
+static inline Fo frun(Fl*s,float x){float v1=s->a1*(s->l+s->g*(x-s->b)),v2=s->b+s->g*v1;s->l=2*v1-s->l;s->b=2*v2-s->b;return (Fo){v2,v1*s->k,x-s->k*v1-v2};}
+
+/* ---- reverb ---- */
+#define NL 8
+static int L[NL]={1801,2129,2473,2819,3181,3547,3967,4363};static float*dl[NL],lz[NL],lg[NL],rd;static int di[NL];
+static void rvinit(float t60,float damp){FOR(i,NL){dl[i]=calloc(L[i],4);lg[i]=powf(10,-3.f*L[i]/(t60*SR));}rd=kk(damp);}
+static void rv(float il,float ir,float*ol,float*or_){float y[NL],s=0;FOR(i,NL){y[i]=op(&lz[i],dl[i][di[i]],rd)*lg[i];s+=y[i];}s*=2.f/NL;
+  FOR(i,NL){dl[i][di[i]]=(y[i]-s)+((i&1)?ir:il)*.5f+1e-20f;if(++di[i]>=L[i])di[i]=0;}
+  *ol=(y[0]+y[2]-y[4]+y[6])*.6f;*or_=(y[1]+y[3]-y[5]+y[7])*.6f;}
+
+/* ---- steady tones, slightly detuned left/right ---- */
+typedef struct{double pl,pr,fl,fr;float a,per,ph,dep,cur;}Os;static Os os[48];static int no;static float mul[48];
+static void osc(double f,float a,double det,float per,float dep){mul[no]=1;os[no++]=(Os){U(),U(),(f-det/2)/SR,(f+det/2)/SR,a,per,U()*TAU,dep,0};}
+static void oscs(double t,int upd,float*l,float*r){float a=0,b=0;FOR(i,no){Os*o=&os[i];if(upd)o->cur=o->a*(1-o->dep+o->dep*(.5+.5*sin(TAU*t/o->per+o->ph)))*mul[i];
+  o->pl+=o->fl;o->pr+=o->fr;if(o->pl>1)o->pl-=1;if(o->pr>1)o->pr-=1;a+=o->cur*S(o->pl);b+=o->cur*S(o->pr);}*l=a;*r=b;}
+
+/* ---- short events: notes, drops, crackles, chimes. at<0 = not started yet ---- */
+enum{NOTE,DROP,SNAP,CHIME};
+typedef struct{int on,type;float a,pl,pr,d,at,atk,chirp,wet;double p,f;Fl sv;}Ev;static Ev ev[256];static int nev;
+static Ev*add(int type,float a,float d,float atk,float pan,float wet){FOR(i,256)if(!ev[i].on){Ev*e=&ev[i];memset(e,0,sizeof*e);*e=(Ev){.on=1,.type=type,.a=a,.d=d,.atk=atk,.wet=wet,.pl=cosf(pan*M_PI/2),.pr=sinf(pan*M_PI/2)};if(i>=nev)nev=i+1;return e;}return 0;}
+static double now;   /* notes start in phase with the pad, so they never thin it out */
+static void note(float f,float a,float d,float delay,float pan){Ev*e=add(NOTE,a*.72f,d*1.25f,.026f,pan,.9f);if(e){e->f=f/SR;e->at=-delay;e->p=fmod(f*(now+delay),1);}}
+static void chime(float f,float a,float d,float delay,float pan){Ev*e=add(CHIME,a,d,.024f,pan,.8f);if(e){e->f=f/SR;e->at=-delay;fset(&e->sv,4200,1.2f);}}
+static void drop(float f,float chirp,float a,float d,float wet){Ev*e=add(DROP,a,d,.0010f,U(),wet);if(e){e->f=f/SR;e->chirp=chirp;}}
+static void snap(float f,float q,float a,float d,float wet){Ev*e=add(SNAP,a,d,.0004f,.2f+.6f*U(),wet);if(e)fset(&e->sv,f,q);}
+static inline float evrun(Ev*e){float t=e->at;e->at+=1.f/SR;if(t<0)return 0;float v,at=1-expf(-t/e->atk);if(t>e->d*8+.02f)e->on=0;
+  if(e->type==SNAP)return frun(&e->sv,N()*at*expf(-t/e->d)).bp*e->a*2.2f;
+  if(e->type==DROP){v=at*expf(-t/e->d)*S(e->p)*e->a;e->p+=e->f*(1+e->chirp*t*20);return v;}
+  if(e->type==NOTE){float k=expf(-t/e->d);v=at*(S(e->p)*k+.30f*S(e->p*2.002)*k*k+.10f*S(e->p*3.006)*k*k*k+.035f*S(e->p*4.013)*k*k*k*k);}
+  else{float k=expf(-t/e->d);v=at*(S(e->p)*k+.22f*S(e->p*2.0)*k*k+.13f*S(e->p*2.76)*k*k*k);  /* small bell + breath of cymbal */
+    v+=frun(&e->sv,N()).bp*.10f*(1-expf(-t/.05f))*expf(-t/.38f);}
+  e->p+=e->f;return v*e->a;}
+
+/* ---- rain, shared by unwind and focus ---- */
+static Fl r1,r2,r3,r4,r5,r6;static Pk rp1,rp2;static double nroof,nglass,nplink;
+static void rain(double t,float w1,float w2,float dens,float*l,float*r){
+  *l=frun(&r3,frun(&r1,w1).lp).hp*.125f;*r=frun(&r4,frun(&r2,w2).lp).hp*.125f;           /* fine rain, a light hiss */
+  *l+=frun(&r5,pink(&rp1,w2)).bp*.13f;*r+=frun(&r6,pink(&rp2,w1)).bp*.13f;               /* distant wash */
+  while(t>=nroof){drop(260+520*U()*U(),.05f,fminf(.13f,.040f*expf(.55f*G())),.007f+.010f*U(),.35f);nroof+=wait_(26*dens);}          /* roof */
+  while(t>=nglass){drop(1300*powf(2.9f,U()),.02f,fminf(.17f,.040f*expf(.8f*G())),.004f+.007f*U(),.22f);nglass+=wait_(15*dens);}     /* window */
+  while(t>=nplink){drop(520+620*U(),.5f+.5f*U(),.045f+.05f*U(),.028f+.03f*U(),.6f);nplink+=.25+wait_(1.1f);}                        /* sill drips */
+}
+
 int main(int ac,char**av){
-  const char*M=av[1];double DUR=atof(av[2]);float gain=ac>3?atof(av[3]):1;double T0=ac>4?atof(av[4]):0;double FULL=3600;
-  for(const char*c=M;*c;c++)s0=s0*31+*c;FOR(i,50)nx();FOR(i,4097)sn[i]=sinf(TAU*i/4096);
-  Pk p1={0},p2={0},p3={0},p4={0};Sv a1={0},a2={0},a3={0},a4={0},a5={0},a6={0};float bl=0,brr=0,z[16]={0};float x,y,h;
-  int m=M[0]=='s'?0:M[0]=='r'?1:M[0]=='c'&&M[1]=='h'?2:M[0]=='b'?3:M[0]=='u'?4:5;
-  rvinit(m==2?6.5:m==4?2.2:5.5,m==5?1800:2600);
-  float det=0;
-  if(m==0){osc(87,.13,.3,41,.35);osc(174,.055,2.5,53,.10);osc(174,.34,0,29,.35);osc(261,.24,.4,37,.7);osc(348,.20,.5,47,.75);osc(522,.055,.6,61,.9);osc(130.5,.16,.2,67,.8);}
-  if(m==1){osc(108,.15,.3,43,.4);osc(216,.30,.5,37,.45);osc(324,.22,.6,53,.7);osc(432,.05,5,31,.1);osc(432,.30,0,47,.5);osc(648,.05,.7,59,.9);osc(864,.022,.8,41,.95);}
-  /* chill: 4 chords x5 voices x2 harmonics group */
-  static const float ch[4][5]={{132,198,247.5,297,330},{110,165,198,247.5,264},{88,132,165,198,220},{99,148.5,198,264,297}};
-  if(m==2){FOR(c,4)FOR(v,5){osc(ch[c][v],.24*(v==0?1.1:.85),.12+.09*v+.03*c,17+3*v+c,.35);osc(ch[c][v]*2,.085,.6,23+2*v+c,.6);osc(ch[c][v]*3,.026,.7,19+3*v+c,.8);}osc(528,.10,0,34,.6);}
-  if(m==3){osc(99,.20,.2,60,0);osc(198,.34,.3,60,0);osc(297,.26,.4,60,0);osc(396,.30,.5,60,0);osc(594,.07,.6,60,0);osc(792,.05,.6,60,0);osc(49.5*3,.10,.3,60,0);}
-  if(m==4){osc(142.5,.20,.3,43,.5);osc(285,.26,.6,31,.5);osc(427.5,.085,.5,53,.8);osc(213.75,.07,.4,61,.8);osc(570,.02,.5,47,.9);}
-  if(m==5){osc(68.05,.10,.2,37,.4);osc(136.1,.34,.5,43,.4);osc(204.15,.15,.4,53,.7);osc(272.2,.16,.5,31,.6);osc(408.3,.05,.5,47,.9);}
-  float mul[64];FOR(i,64)mul[i]=1;
-  /* waves */ struct{double st,per;float pan,amp;Sv f1,f2,f3,f4;float cl_,cr;}wv[3];memset(wv,0,sizeof wv);FOR(i,3){wv[i].per=13+3*U();wv[i].st=T0-i*5.2;wv[i].pan=.25+.25*i;wv[i].amp=.8;}
-  double nextp=T0+6,nextd=T0,nextb=T0+1,nextc=T0;int clus=0;float edl[2][22000];memset(edl,0,sizeof edl);int ei=0;
-  int blk=512;float*out=malloc(blk*8);long n0=T0*SR,tot=(T0+DUR)*SR;int bi=0;float dk1=0,dk2=0,lpk=1,mg=1,flt=0,flz=0,rate=1,env1=0,rainv=1;float hpL=0,hpR=0;float w0k=kk(55);
-  static const float pen[8]={264,297,330,396,440,528,594,660};int lastn=2;
-  for(long n=n0;n<tot;n++){double t=(double)n/SR;int upd=(n&63)==0;float l=0,r=0,rl=0,rr=0;
-    if(upd){ /* control rate */
-      float g=.16f+.84f*ss(0,14,t);g*=ss(0,.08f,t); float fo=cl((t-(FULL-420))/420);g*=powf(fmaxf(cosf(fo*M_PI/2),0),1.6f);
-      float hr=cl(t/FULL);mg=g*(1-(m==0?.30f:.18f)*ss(0,.55f,hr));
-      float fc=m==0?5200-3600*ss(0,.5f,hr):m==4?9000-4200*ss(0,.6f,hr):11000-5000*ss(0,.6f,hr);lpk=kk(fc);
-      if(m==2){double cy=fmod(t/18.0,4);FOR(c,4){double d=cy-c;if(d<-1)d+=4;if(d>3)d-=4;float e=d<0?ss(-.30f,0,d):1-ss(.70f,1.12f,d);if(d>2.7)e=ss(3.7f,4.f,d);e=cl(e);float br_=.55f+.45f*sinf(TAU*t/47+c);FOR(v,5){mul[(c*5+v)*3]=e;mul[(c*5+v)*3+1]=e*(.5f+.5f*br_);mul[(c*5+v)*3+2]=e*br_;}}}
-      if(m==3){float b=br(t);mul[0]=.55f+.20f*b;mul[1]=.34f+.60f*b;mul[2]=.18f+.82f*b*b;mul[3]=.05f+.95f*powf(b,1.7f);mul[4]=powf(b,2.4f);mul[5]=powf(b,3.f);mul[6]=.6f;env1=b;}
-      rate=1+.45f*sinf(TAU*t/97)+.3f*sinf(TAU*t/41+1);rainv=.86f+.10f*sinf(TAU*t/83)+.06f*sinf(TAU*t/31+2);}
-    float w1=N(),w2=N(),o1,o2;oscs(t,upd,&o1,&o2,mul);
-    if(m==0){float q1=pink(&p1,w1),q2=pink(&p2,w2);float sw=.80f+.13f*sinf(TAU*t/23.7)+.08f*sinf(TAU*t/37.3+1);
-      svf(&a1,q1,720+190*sw,.5,&x,&y,&h);float nl=x*.7f+y*.35f;svf(&a2,q2,720+190*sw,.5,&x,&y,&h);float nr=x*.7f+y*.35f;
-      l=nl*.95f*sw;r=nr*.95f*sw;rl=o1*.5f;rr=o2*.5f;l+=o1*.115f;r+=o2*.115f;}
-    else if(m==1){float q1=pink(&p1,w1),q2=pink(&p2,w2);svf(&a1,q1,260,.6,&x,&y,&h);l+=x*.42f;svf(&a2,q2,260,.6,&x,&y,&h);r+=x*.42f;
-      FOR(i,3){if(t>=wv[i].st+wv[i].per){wv[i].st=t;wv[i].per=13.5+5*U();wv[i].pan=.2+.6*U();wv[i].amp=.62+.38*U();}
-        float p=(t-wv[i].st)/wv[i].per;float e=p<.36f?powf(fmaxf(sinf(p/.36f*M_PI/2),0),2.6f):powf(fmaxf(cosf((p-.36f)/.64f*M_PI/2),0),2.2f);float e2=p<.40f?0:sinf(M_PI*powf((p-.40f)/.60f,.7f));e2*=e2;
-        if(upd){wv[i].cl_=240+1750*powf(e,1.6f);}
-        float s1=(i&1)?q2:q1,s2=(i&1)?q1:q2;svf(&wv[i].f1,s1+.35f*s2,wv[i].cl_,.55,&x,&y,&h);float a=x*e*wv[i].amp*.80f;svf(&wv[i].f2,s2+.35f*s1,wv[i].cl_*.93f,.55,&x,&y,&h);float b=x*e*wv[i].amp*.80f;
-        svf(&wv[i].f3,w1,3300,.6,&x,&y,&h);a+=y*e2*.030f*wv[i].amp;svf(&wv[i].f4,w2,3000,.6,&x,&y,&h);b+=y*e2*.030f*wv[i].amp;
-        l+=a*(1.25f-.8f*wv[i].pan);r+=b*(.45f+.8f*wv[i].pan);}
-      rl=o1*.36f;rr=o2*.36f;l+=o1*.07f;r+=o2*.07f;}
-    else if(m==2){rl=o1*.33f;rr=o2*.33f;l=o1*.13f;r=o2*.13f;
-      if(t>=nextp){Ev*e=newev();if(e){e->type=0;int k=lastn+(int)floorf(U()*5)-2;if(k<0)k=1;if(k>7)k=6;lastn=k;e->f=pen[k];e->a=.050f+.030f*U();e->d=1.3f+.7f*U();pan(e,.25f+.5f*U());}nextp=t+(U()<.28f?.75:2.6+4.8*U());}
-      float q1=pink(&p1,w1),q2=pink(&p2,w2);svf(&a1,q1,700,.5,&x,&y,&h);l+=x*.075f;svf(&a2,q2,700,.5,&x,&y,&h);r+=x*.075f;}
-    else if(m==3){float b=env1;op(&dk1,b,.002f);b=dk1;float q1=pink(&p1,w1),q2=pink(&p2,w2);float in=fmod(t,10)<4?1:0;op(&dk2,in,.00008f);
-      float fc=260+620*b+260*b*dk2;svf(&a1,q1,fc,.7,&x,&y,&h);l=x*(.20f+.55f*b);svf(&a2,q2,fc,.7,&x,&y,&h);r=x*(.20f+.55f*b);
-      rl=o1*.30f;rr=o2*.30f;l+=o1*.16f;r+=o2*.16f;}
-    else if(m==4){float q1=pink(&p1,w1),q2=pink(&p2,w2);svf(&a1,q1,3400,.5,&x,&y,&h);float hh;svf(&a3,x,320,.6,&x,&y,&hh);l=hh*.60f*rainv;svf(&a2,q2,3400,.5,&x,&y,&h);svf(&a4,x,320,.6,&x,&y,&hh);r=hh*.60f*rainv;
-      float q3=pink(&p3,N()),q4=pink(&p4,N());svf(&a5,q3,230,.6,&x,&y,&h);l+=x*.62f;svf(&a6,q4,230,.6,&x,&y,&h);r+=x*.62f;
-      while(t>=nextd){Ev*e=newev();if(e){e->type=1;e->f=900*powf(3.6f,U());e->d=.006f+.014f*U();e->a=fminf(.10f,.020f*expf(.75f*G()));pan(e,U());}nextd+=-log(U()+1e-9)/(15*rainv);}
-      if(t>=nextb){Ev*e=newev();if(e){e->type=2;e->f=330+430*U();e->chirp=.35+.4*U();e->d=.035f+.03f*U();e->a=.035f+.05f*U()*U();pan(e,.15f+.7f*U());}nextb=t-log(U()+1e-9)*1.7;}
-      rl=o1*.22f;rr=o2*.22f;l+=o1*.045f;r+=o2*.045f;}
-    else {float q1=pink(&p1,w1),q2=pink(&p2,w2);if(upd){op(&flz,G()*8.f,.012f);op(&flt,flz,.03f);}
-      float fl=1+.20f*tanhf(flt);svf(&a1,q1,400+120*fl,.6,&x,&y,&h);l=x*.44f*fl;svf(&a2,q2,400+120*fl,.6,&x,&y,&h);r=x*.44f*fl;svf(&a3,q1,2300,.5,&x,&y,&h);l+=y*.060f*fl;svf(&a4,q2,2300,.5,&x,&y,&h);r+=y*.060f*fl;
-      while(t>=nextc){Ev*e=newev();if(e){e->type=3;e->fc=700*powf(4.2f,U());e->q=1.2f+2*U();e->d=.0015f+.006f*U()*U();e->a=fminf(.24f,.13f*expf(.50f*G()));if(!clus&&U()<.05f)e->d=.014f,e->fc=420+300*U(),e->a=.11f;pan(e,.22f+.56f*U());}
-        if(clus>0){clus--;nextc+=.012-.05*log(U()+1e-9);}else{if(U()<.22f)clus=2+U()*7;nextc+=-log(U()+1e-9)/(2.6*rate);}}
-      rl=o1*.26f;rr=o2*.26f;l+=o1*.075f;r+=o2*.075f;}
-    /* events */
-    float el=0,er=0,es=0;FOR(i,96){Ev*e=&ev[i];if(!e->on)continue;float v=0;
-      if(e->type==0){e->at+=1.f/SR;float a=1-expf(-e->at/.022f);v=a*(S(e->p)*expf(-e->at/e->d)+.26f*S(e->p*2.003)*expf(-e->at/(e->d*.5f))+.07f*S(e->p*5.41)*expf(-e->at/.09f));e->p+=e->f/SR;if(e->p>4096)e->p-=4096;if(e->at>e->d*7)e->on=0;v*=e->a;es+=v*.8f;}
-      else if(e->type==3){e->at+=1.f/SR;float a=1-expf(-e->at/.00035f);float en=a*expf(-e->at/e->d);svf(&e->sv,N()*en,e->fc,e->q,&x,&y,&h);v=y*e->a*2.2f;if(e->at>e->d*8+.02f)e->on=0;es+=v*.25f;}
-      else {e->at+=1.f/SR;float a=1-expf(-e->at/.0012f);v=a*expf(-e->at/e->d)*S(e->p)*e->a;e->p+=e->f*(1+e->chirp*e->at/.05)/SR;if(e->at>e->d*8)e->on=0;es+=v*.35f;}
-      el+=v*e->pl;er+=v*e->pr;}
-    if(m==2){float a=edl[0][ei],b=edl[1][(ei+7000)%22000];edl[0][ei]=el*.55f+b*.42f;edl[1][ei]=er*.55f+a*.42f;ei=(ei+1)%22000;el+=a*.5f;er+=b*.5f;es+=(a+b)*.3f;}
-    l+=el;r+=er;rl+=es*.7f;rr+=es*.7f;
-    float vl,vr;rv(rl,rr,&vl,&vr);l+=vl*.55f;r+=vr*.55f;
-    op(&z[0],l,lpk);op(&z[1],z[0],lpk);op(&z[2],r,lpk);op(&z[3],z[2],lpk);l=z[1];r=z[3];
-    op(&hpL,l,w0k);op(&hpR,r,w0k);l-=hpL;r-=hpR;
-    l=tanhf(l*mg*gain);r=tanhf(r*mg*gain);out[2*bi]=l;out[2*bi+1]=r;if(++bi==blk){fwrite(out,8,blk,stdout);bi=0;}}
-  if(bi)fwrite(out,8,bi,stdout);return 0;}
+  double DUR=atof(av[2]),T0=ac>4?atof(av[4]):0;const float FULL=3600;float gain=ac>3?atof(av[3]):1;int m=0;FOR(i,7)if(!strcmp(av[1],NAME[i]))m=i;
+  for(const char*c=av[1];*c;c++){s0=s0*31+*c;}FOR(i,50)nx();FOR(i,4097)sn[i]=sinf(TAU*i/4096);
+  /*              sleep relax chill breathe unwind cozy focus */
+  float t60[7]={1.5,1.6,5.0,2.6,1.3,.9,2.4},damp[7]={1500,3000,2600,3200,3000,2200,3400},wet[7]={0,.25,.75,.35,.5,.45,.55};rvinit(t60[m],damp[m]);
+  if(m==SLEEP){osc(174,.050,0,71,.25);osc(87,.030,.1,83,.2);osc(261,.010,.2,97,.5);}
+  if(m==RELAX)osc(432,.0045,.3,47,.5);
+  if(m==CHILL)osc(528,.004,0,34,.6);
+  if(m==BREATHE){osc(198,.035,0,60,0);osc(396,.022,0,60,0);osc(148.5,.040,0,60,0);osc(297,.018,0,60,0);osc(594,.032,0,60,0);osc(445.5,.046,0,60,0);}
+  if(m==UNWIND||m==FOCUS)osc(285,.0035,.4,31,.5);
+  if(m==COZY)osc(136.1,.012,.3,43,.4);
+  /* chill pad: each chord fades into the next */
+  static const float CH[4][5]={{88,176,264,330,440},{132,198,264,330,396},{110,165,264,330,440},{99,198,297,396,495}};  /* F C Am G, C=264 */
+  static const float SC[10]={264,297,330,396,440,528,594,660,792,880};
+  int pad=no;if(m==CHILL)FOR(c,4)FOR(v,4)osc(CH[c][v+1],.060f/(1+.35f*v),0,19+3*v+c,.3);
+  if(m!=UNWIND&&m!=FOCUS)FOR(i,no)os[i].pr=os[i].pl=m==CHILL?fmod(os[i].fl*SR*T0,1):os[i].pl;   /* in step left/right, so one phone speaker does not cancel them */
+  Pk p1={0},p2={0};Fl a1={0},a2={0},a3={0},a4={0};
+  /* surf voices */
+  struct{double st;float amp,pan,gl,gh,gb,bub;Fl lo[2],hi[2],hh[2],bk[2];}wv[3];memset(wv,0,sizeof wv);FOR(i,3)wv[i].st=-99;double nwave=-3;int wi=0;
+  double nbeat=.15,ncr=T0,npop=T0+2.5,nem=T0,nchime=8;int beat=0,mel=4,clus=0,kch=0;float cla=1;
+  if(T0>8){kch=ceil((T0-8)/4);nchime=8+4*kch;}if(T0>1){nwave=T0-1.6;nbeat=T0+.15;beat=((int)(T0/12))*8;}nroof=nglass=nplink=T0;
+  float eI=0,eO=0,fr=600,f2=1800,bn=0,flut=0,flz=0,mg=0,fout=1,lpk=1,rlev=1,dens=1,z[4]={0},hpL=0,hpR=0,hpk=kk(45),sl=0,sr=0;
+  int blk=512,bi=0;float*out=malloc(blk*8);
+  long tot=(T0+DUR)*SR;
+  for(long n=T0*SR;n<tot;n++){double t=(double)n/SR;int upd=(n&63)==0;float l=0,r=0,rl=0,rr=0,cl_=0,cr_=0;
+    if(upd||n==(long)(T0*SR)){
+      float fo=cl((t-(FULL-420))/420);fout=powf(fmaxf(cosf(fo*M_PI/2),0),1.6f)*ss(0,.06f,t);
+      float hr=t/FULL;fout*=1-.18f*ss(0,.55f,hr);mg=fout*(.40f+.60f*ss(0,7,t));
+      float a=m==SLEEP?3800:12500,b=m==SLEEP?2400:m==CHILL?6500:8000;lpk=kk(mix(a,b,ss(0,.6f,hr)));
+      if(m==SLEEP){fset(&a1,1500,.5f);fset(&a2,1500,.5f);}
+      if(m==RELAX){fset(&a1,230,.6f);fset(&a2,230,.6f);fset(&a3,1500,.5f);fset(&a4,1650,.5f);FOR(i,3){float p=t-wv[i].st;   /* build, break, wash, draw back */
+        float bu=ss(0,3.6f,p)*ss(0,3.6f,p)*expf(-fmaxf(0,p-3.6f)/1.7f);float br=ss(2.9f,4.5f,p)*expf(-fmaxf(0,p-4.3f)/1.5f);
+        float wa=ss(3.4f,5.6f,p)*expf(-fmaxf(0,p-5.2f)/2.0f);float ba=p>6&&p<13?sinf(M_PI*(p-6)/7):0;
+        wv[i].gl=bu*.45f+br*.50f;wv[i].gh=br*.16f+wa*.20f;wv[i].gb=ba*ba*.30f;
+        float fl=260+240*bu+1500*br;float fb=mix(4300,1700,cl((p-6)/7));FOR(c,2){fset(&wv[i].lo[c],fl*(1+.05f*c),.6f);fset(&wv[i].hi[c],950+200*c,.6f);fset(&wv[i].hh[c],4200,.6f);fset(&wv[i].bk[c],fb*(1+.06f*c),.9f);}}}
+      if(m==CHILL){float cy=fmod(t/12.0,4);FOR(c,4){float d=cy-c;if(d<-1)d+=4;if(d>2.5)d-=4;float e=d<0?ss(-.12f,.08f,d):d<.08f?ss(-.12f,.08f,d):1-ss(.88f,1.12f,d);FOR(v,4)mul[pad+c*4+v]=e;}fset(&a1,500,.5f);fset(&a2,500,.5f);}
+      if(m==BREATHE){float p=fmod(t,10);
+        eI=p<4?powf(sinf(M_PI/2*cl(p/3.5f)),1.7f)*(1-.60f*ss(3.0f,4,p)):.40f*(1-ss(4,4.7f,p));          /* in: rises in pitch and level */
+        eO=p>=4?ss(3.9f,5.5f,p)*powf(cl((10-p)/5.4f),1.25f):0;if(eO>1)eO=1;                                  /* out: a long falling sigh */
+        fr=p<4?mix(480,1250,p/4):mix(760,250,ss(0,1,(p-4)/6));f2=p<4?mix(1500,3700,p/4):mix(1700,700,(p-4)/6);
+        fset(&a1,fr,1.5f);fset(&a2,fr*1.05f,1.5f);fset(&a3,f2,1.3f);fset(&a4,f2*1.06f,1.3f);
+        mul[0]=mul[1]=eI+.10f;mul[2]=mul[3]=eO+.10f;mul[4]=eI*eI;mul[5]=powf(eO,1.5f);   /* soft tone a phone can play: higher in, lower out */}
+      if(m==UNWIND||m==FOCUS){dens=1+.16f*sinf(TAU*t/83)+.10f*sinf(TAU*t/31+2);rlev=.92f+.08f*sinf(TAU*t/67);
+        if(m==FOCUS)rlev*=.56f+.44f*ss(200,232,t);
+        fset(&r1,6500,.55f);fset(&r2,6500,.55f);fset(&r3,1700,.6f);fset(&r4,1700,.6f);fset(&r5,620,.6f);fset(&r6,660,.6f);}
+      if(m==COZY){fset(&a1,330,.6f);fset(&a2,345,.6f);fset(&a3,900,.6f);fset(&a4,950,.6f);
+        op(&flz,G()*3.2f,.075f);op(&flut,flz,.10f);bn=fmaxf(.45f,.74f+.12f*tanhf(1.6f*flut)+.05f*sinf(TAU*t/19));}
+    }
+    float w1=N(),w2=N(),o1,o2;oscs(t,upd,&o1,&o2);
+    if(m==SLEEP){op(&sl,w1,.022f);op(&sr,w2,.022f);l=frun(&a1,sl*1.35f+pink(&p1,w1)*.16f).lp+o1;r=frun(&a2,sr*1.35f+pink(&p2,w2)*.16f).lp+o2;}
+    else if(m==RELAX){float q1=pink(&p1,w1),q2=pink(&p2,w2);float hs[2]={frun(&a3,q1).bp*.045f,frun(&a4,q2).bp*.045f};  /* sea further out */
+      l=frun(&a1,q1).lp*.13f+hs[0]+o1;r=frun(&a2,q2).lp*.13f+hs[1]+o2;
+      if(t>=nwave){wv[wi].st=nwave;wv[wi].amp=.74f+.26f*U();wv[wi].pan=.25f+.5f*U();wi=(wi+1)%3;nwave+=9.5+3.5*U();}
+      FOR(i,3){if(t-wv[i].st>15)continue;float in[2]={i&1?q2:q1,i&1?q1:q2},wh[2]={w1,w2},o[2];
+        if(U()<.006f)wv[i].bub=.55f+.9f*U();                                                              /* foam fizzing */
+        FOR(c,2){op(&z[2+c],wv[i].bub,.01f);o[c]=frun(&wv[i].lo[c],in[c]).lp*wv[i].gl+frun(&wv[i].hh[c],frun(&wv[i].hi[c],wh[c]).hp).lp*wv[i].gh*(.6f+.4f*z[2+c])+frun(&wv[i].bk[c],in[c]).bp*wv[i].gb*z[2+c];}
+        l+=o[0]*wv[i].amp*(1.3f-.6f*wv[i].pan);r+=o[1]*wv[i].amp*(.7f+.6f*wv[i].pan);}
+      rl=l*.3f;rr=r*.3f;}
+    else if(m==CHILL){
+      if(t>=nbeat){now=t;int b=beat%8;const float*c=CH[(beat/8)%4];                                             /* 8 slow beats to a chord */
+        if(b==0){note(c[0],.050f,3.4f,0,.42f);FOR(v,3)note(c[1+v],.031f,2.8f,.20f+.30f*v+.03f*U(),.35f+.12f*v);}
+        else{if(b==4)note(c[0]*(c[0]<120?2:1),.040f,2.6f,.02f*U(),.42f);
+          if(U()<(b==4?.45f:.66f)){int k=mel+(int)floorf(U()*5)-2;if(k<0)k=1;if(k>9)k=7;if(k==mel&&U()<.6f)k=k>5?k-1:k+1;mel=k;float a=(.046f+.018f*U())*(k>6?.72f:1);note(SC[k],a,1.9f+.8f*U(),.05f*U(),.3f+.045f*k);
+            if(U()<.20f){int j=k>1?k-2:k+2;note(SC[j],a*.7f,1.9f,.75f+.03f*U(),.3f+.045f*j);}}}
+        beat++;nbeat+=1.5;}
+      l=o1*.5f+frun(&a1,pink(&p1,w1)).lp*.012f;r=o2*.5f+frun(&a2,pink(&p2,w2)).lp*.012f;rl=o1*.6f;rr=o2*.6f;}
+    else if(m==BREATHE){float q1=pink(&p1,w1),q2=pink(&p2,w2);float a=eI*.44f+eO*.67f+.060f,b=eI*.30f+eO*.14f+.025f;
+      l=frun(&a1,q1).bp*a+frun(&a3,q1).bp*b;r=frun(&a2,q2).bp*a+frun(&a4,q2).bp*b;rl=l*.7f+o1;rr=r*.7f+o2;l+=o1*.8f;r+=o2*.8f;}
+    else if(m==COZY){float q1=pink(&p1,w1),q2=pink(&p2,w2);l=frun(&a1,q1).lp*.15f*bn+frun(&a3,q1).bp*.12f*bn*bn+o1;r=frun(&a2,q2).lp*.15f*bn+frun(&a4,q2).bp*.12f*bn*bn+o2;
+      while(t>=ncr){snap(1500*powf(3.2f,U()),1+1.6f*U(),fminf(.30f,cla*.22f*expf(.40f*G())),.0010f+.0035f*U()*U(),.25f);      /* crackle, in bursts */
+        if(clus>0){clus--;ncr+=.012+wait_(18);}else{cla=.6f+.4f*U();if(U()<.42f)clus=3+U()*6;ncr+=wait_(4.6f);}}
+      while(t>=nem){snap(3200+2600*U(),2,.05f+.06f*U(),.0010f,.2f);nem+=wait_(13);}                       /* embers ticking */
+      if(t>=npop){snap(520+520*U(),1.6f,.080f+.035f*U(),.009f+.008f*U(),.8f);snap(1900+900*U(),1.2f,.12f,.003f,.4f);npop=t+3+wait_(.22f);}  /* wood pops */
+    }
+    else{rain(t,w1,w2,dens,&l,&r);l+=o1;r+=o2;}
+    if(m==FOCUS&&t>=nchime&&kch<=48){int k=kch&3;const float lo=570,hi=855;                               /* up, stay, down, stay */
+      if(kch==48){chime(427.5,.046f,3.6f,0,.5f);chime(570,.032f,3.2f,.35f,.4f);chime(855,.030f,2.6f,.70f,.6f);}
+      else if(k==0){chime(lo,.039f,1.1f,0,.44f);chime(hi,.036f,1.3f,.42f,.56f);}
+      else if(k==2){chime(hi,.036f,1.1f,0,.56f);chime(lo,.039f,1.3f,.42f,.44f);}
+      else chime(k==1?hi:lo,.025f,.9f,0,.5f);
+      kch++;nchime=8+4*kch;}
+    float el=0,er=0,wl=0,wr=0;FOR(i,nev){Ev*e=&ev[i];if(!e->on)continue;float v=evrun(e);
+      if(e->type==CHIME){cl_+=v*e->pl*.9f;cr_+=v*e->pr*.9f;continue;}
+      el+=v*e->pl;er+=v*e->pr;wl+=v*e->pl*e->wet;wr+=v*e->pr*e->wet;}
+    if(m==UNWIND||m==FOCUS){l=(l+el)*rlev;r=(r+er)*rlev;wl*=rlev;wr*=rlev;}else{l+=el;r+=er;}
+    rl+=wl;rr+=wr;float vl,vr,x=0;
+    /* chimes skip the opening fade so the first one is as clear as the rest */
+    float c=mg>1e-6f?fout/mg:1;l+=cl_*c;r+=cr_*c;rl+=cl_*.5f*c;rr+=cr_*.5f*c;(void)x;
+    rv(rl,rr,&vl,&vr);l+=vl*wet[m];r+=vr*wet[m];
+    static float y[4];op(&y[0],l,lpk);op(&y[1],y[0],lpk);op(&y[2],r,lpk);op(&y[3],y[2],lpk);l=y[1];r=y[3];
+    op(&hpL,l,hpk);op(&hpR,r,hpk);l-=hpL;r-=hpR;
+    out[2*bi]=tanhf(l*mg*gain);out[2*bi+1]=tanhf(r*mg*gain);if(++bi==blk){fwrite(out,8,blk,stdout);bi=0;}}
+  if(bi){fwrite(out,8,bi,stdout);}
+  return 0;}

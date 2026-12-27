@@ -181,37 +181,89 @@ static void f_rain(){
     for(int b=1;b<70;b++){float by=ceilf((yh)/.021f)*.021f+b*.021f;if(by>VH*.5f+.1f)break;float age2=(by-yh)/q->v;float jit=sinf(by*431.f+q->p2);
       float br=q->r*(.40f+.16f*jit)*expf(-age2/5.5f);if(br<.0022f)break;drop(slx(q,by)+q->r*.13f*sinf(by*913.f),by+.004f*jit,br,1.15f,cl(br/.004f-.4f));}
     if(yh>-VH*.5f-.2f)drop(slx(q,yh),yh,q->r,1.65f,1);}}
-/* ---------- fire ---------- */
-static C s_fire(float x,float y,float bot){
-  float h=(y-bot); /* 0 at bottom */
-  float fy=h*1.25f;float t=T;
-  float w1=fbm(x*1.7f+4,fy*1.0f-t*8,t*4,256,8,4,3),w2=fbm(x*3.0f+9,fy*1.7f-t*16+3,t*4+2,256,16,4,3);
-  float sway=.17f*w1*ss(0,.7f,h)+.10f*w2*ss(0,.35f,h);
-  float xx=x+sway;
-  float n=fbm(xx*2.9f+2,fy*1.15f-t*16,t*4,256,16,4,4);
-  float n2=1-fabsf(pn(xx*4.6f+7,fy*1.35f-t*16+w1*.8f,t*4,256,16,4))*2.1f;
-  xx-=.0f;float col=expf(-xx*xx*5.6f)*1.10f+.20f*expf(-(xx-.25f)*(xx-.25f)*16)*(.8f+.5f*sinf(TAU*t*7))+.18f*expf(-(xx+.27f)*(xx+.27f)*15)*(.8f+.5f*sinf(TAU*t*5+2));
-  float hh=.80f*col*(1+.22f*sinf(TAU*t*4+1)*.5f+.35f*w1);
-  float f=1-h/(hh+.03f)+n*.95f+.16f*n2; f*=ss(-.02f,.10f,h+.05f);
-  float v=cl(f*.85f); v=v*v*(1.25f-.35f*v);
-  float core=ss(.35f,1.15f,f)*ss(.75f,.0f,h);
-  C c=cmul((C){.60f,.125f,.018f},v*.62f);c=cadd(c,cmul((C){.58f,.29f,.055f},core*core*.62f));
-  float gl=expf(-(x*x*1.7f+(h-.12f)*(h-.12f)*1.5f));c=cadd(c,cmul((C){.115f,.026f,.0075f},gl*(.55f+.10f*sinf(TAU*t*9)+.08f*sinf(TAU*t*14+2))));
-  c=cadd(c,(C){.0030f,.0013f,.0011f});
-  /* embers bed */
-  float bed=.165f+.035f*pn(x*3.1f+3,2.2f,.5f,256,256,256)+.02f*pn(x*9+3,7.2f,.5f,256,256,256);
-  float m=ss(bed+.018f,bed-.022f,h);
-  if(m>0){float wx=fbm(x*6+1,h*8+2,.5f,256,256,256,4),wy=fbm(x*6+5,h*8+9,.5f,256,256,256,4);
-    float crack=0,skin=0;
-    for(int L=0;L<2;L++){float fq=L?19.f:9.5f;float px=(x+.055f*wx/(1+L))*fq+3+L*11,py=(h+.05f*wy/(1+L))*fq*1.5f+4;float e1=9,e2=9;int ix=floorf(px),iy=floorf(py);int idh=0;
-    for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){int hsh=P[P[(ix+a)&255]+((iy+b)&255)];float ox=a+.5f+.45f*sinf(hsh*1.7f)-(px-ix),oy=b+.5f+.45f*cosf(hsh*2.3f)-(py-iy);float dd=ox*ox+oy*oy;if(dd<e1){e2=e1;e1=dd;idh=hsh;}else if(dd<e2)e2=dd;}
-    float cr=sqrtf(e2)-sqrtf(e1);float pulse=.5f+.5f*sinf(TAU*(t*(2+(idh%4))+idh/37.f));
-    float heat=ss(-.25f,.5f,pn(x*3.6f+1+L*3,h*5+2,t*4,256,256,4)*1.3f+.05f);
-    crack+=(expf(-cr*cr*(L?90:260))+.25f*expf(-cr*7))*heat*heat*(L?.55f:1.f);skin+=heat*(.25f+.75f*pulse)*((idh%3)==0)*ss(1.f,.1f,sqrtf(e1))*(L?.6f:.8f);}
-    float tex=.6f+.9f*fbm(x*26,h*30,.5f,256,256,256,4);tex=tex<0.1f?0.1f:tex;float top=ss(bed-.12f,bed,h);
-    C k=cmul((C){.62f,.135f,.018f},crack*.36f*tex);k=cadd(k,cmul((C){.50f,.085f,.012f},skin*.30f*tex));k=cadd(k,cmul((C){.050f,.014f,.006f},top*tex*.5f));k=cadd(k,(C){.004f,.0018f,.0015f});
-    c=cmix(c,k,m*.96f);}
-  return c;}
+/* ---------- fire: charred logs in a brick hearth. World units = screen units on the plane z=0;
+   the hearth floor meets that plane FB above the bottom of the frame. The set is ray-marched once
+   (fireinit) and relit every frame, so only light, embers and flames move. ---------- */
+#define FB .27f
+typedef struct{float x,y,z;} V3;
+typedef struct{V3 a,b;float r;} Lg;
+static const Lg lg[4]={{{-.40f,.092f,-.13f},{.37f,.098f,-.17f},.088f},{{-.33f,.076f,.13f},{.42f,.070f,.07f},.074f},{{-.27f,.205f,.21f},{.17f,.245f,-.20f},.060f},{{.33f,.190f,.17f},{.05f,.215f,-.16f},.043f}};
+typedef struct{C alb;float l[3],em,ph,z;} Fp;static Fp *fp;
+static V3 vs(V3 a,V3 b){return (V3){a.x-b.x,a.y-b.y,a.z-b.z};}
+static V3 va(V3 a,V3 b,float k){return (V3){a.x+b.x*k,a.y+b.y*k,a.z+b.z*k};}
+static float vd(V3 a,V3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+static V3 vn(V3 a){float k=1/sqrtf(vd(a,a)+1e-12f);return (V3){a.x*k,a.y*k,a.z*k};}
+static V3 vx(V3 a,V3 b){return (V3){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
+static float n3(float x,float y,float z){return pn(x+40,y+40,z+40,256,256,256);}
+/* cylinder coordinates of p on log i: u along, rad out, th round */
+static void lcoord(int i,V3 p,float*u,float*len,float*rad,float*th){V3 d=vs(lg[i].b,lg[i].a);*len=sqrtf(vd(d,d));d=vn(d);V3 q=vs(p,lg[i].a);*u=vd(q,d);V3 e=va(q,d,-*u);*rad=sqrtf(vd(e,e));V3 s=vn(vx(d,(V3){0,1,0})),w=vx(s,d);*th=atan2f(vd(e,s),vd(e,w));}
+static float bark(int i,float u,float th){ /* long furrows broken by cross cracks */
+  float a=cosf(th),b=sinf(th),s=i*7.3f;
+  float f=n3(a*4.2f+s,b*4.2f,u*5+s),g=n3(a*9+s,b*9,u*17+s),k=n3(a*2.2f+s,b*2.2f,u*3.0f);
+  return .010f*k-.011f*expf(-f*f*45)-.0045f*expf(-g*g*40);}
+static float dlog_(int i,V3 p){float u,l,r,th;lcoord(i,p,&u,&l,&r,&th);float R=lg[i].r;
+  float dr=r-R,du=fmaxf(-u,u-l);if(dr>.05f||du>.05f)return sqrtf(fmaxf(dr,0)*fmaxf(dr,0)+fmaxf(du,0)*fmaxf(du,0))-.012f;
+  dr-=bark(i,u,th)*(du>-.01f?.5f:1);du+=.012f*n3(p.x*22,p.y*22,p.z*22+i);
+  float x=dr+.012f,y=du+.012f;return fminf(fmaxf(x,y),0)+sqrtf(fmaxf(x,0)*fmaxf(x,0)+fmaxf(y,0)*fmaxf(y,0))-.012f;}
+static float coals(float x,float z){ /* rounded lumps, heaped under the logs */
+  float best=9;float fq=25;float px=x*fq+50,pz=z*fq+50;int ix=floorf(px),iz=floorf(pz);
+  for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){int h=P[P[(ix+a)&255]+((iz+b)&255)];float ox=ix+a+.5f+.35f*sinf(h*1.7f)-px,oz=iz+b+.5f+.35f*cosf(h*2.3f)-pz;float R=.50f+.28f*sinf(h*3.1f);float d=(ox*ox+oz*oz)/(R*R);if(d<best)best=d;}
+  float heap=ss(.50f,.12f,fabsf(x))*ss(.36f,.10f,fabsf(z));return heap*(.012f+.026f*sqrtf(fmaxf(1-best,0))+.016f*n3(x*31,z*31,8)+.010f*n3(x*62,z*62,4))+.006f*n3(x*30,z*30,2)+.004f*n3(x*9,z*9,5);}
+static float fmap(V3 p,int*id){float d=(p.y-(p.y<.08f?coals(p.x,p.z):.045f))*.7f;*id=0;FOR(i,4){float e=dlog_(i,p)*.8f;if(e<d){d=e;*id=i+1;}}float w=p.z+.46f;if(w<d){d=w;*id=9;}return d;}
+static void fireinit(){fp=calloc(rw*(size_t)rh,sizeof(Fp));
+  static const V3 li[3]={{-.17f,.42f,-.02f},{.14f,.46f,-.03f},{0,.30f,.34f}};
+  #pragma omp parallel for schedule(dynamic,4)
+  for(int j=0;j<rh;j++)for(int i=0;i<rw;i++){Fp*O=&fp[j*rw+i];FOR(sm,4){Fp o_,*o=&o_;PIX(i+(sm&1)*.5f-.25f,j+(sm>>1)*.5f-.25f,rw,rh);float Y=y+VH*.5f-FB;
+    V3 ro={0,.95f,3.4f},rd=vn(vs((V3){x,Y,0},ro));float t=2.6f;int id=0;V3 p=ro;
+    FOR(k,220){p=va(ro,rd,t);float d=fmap(p,&id);if(d<.0004f)break;t+=d;if(t>7)break;}
+    float e=.0012f;int q;V3 n={fmap(va(p,(V3){1,0,0},e),&q)-fmap(va(p,(V3){1,0,0},-e),&q),fmap(va(p,(V3){0,1,0},e),&q)-fmap(va(p,(V3){0,1,0},-e),&q),fmap(va(p,(V3){0,0,1},e),&q)-fmap(va(p,(V3){0,0,1},-e),&q)};n=vn(n);
+    float ao=cl(.25f+.75f*fmap(va(p,n,.035f),&q)/.026f)*cl(.35f+.65f*fmap(va(p,n,.10f),&q)/.075f);
+    int end=0;o->z=p.z;o->em=0;o->ph=n3(p.x*7,p.y*7,p.z*7)*3;
+    if(id>=1&&id<=4){int L=id-1;float u,l,r,th;lcoord(L,p,&u,&l,&r,&th);float R=lg[L].r;float edge=fminf(u,l-u);
+      if(edge<.010f&&r<R*.93f){end=1; /* sawn end: growth rings, charred rim */
+        float w=r/R+.05f*n3(p.x*20,p.y*20,p.z*20);float ring=.5f+.5f*sinf(w*46);float sp=n3(cosf(th)*3,sinf(th)*3,7+L);
+        o->alb=cmul((C){1.0f,.53f,.27f},(.50f+.38f*ring)*(1-.75f*ss(.62f,.95f,w))*(1-.6f*expf(-sp*sp*300)*ss(.1f,.4f,w)));}
+      else {float bk=bark(L,u,th);float k=ss(-.016f,.006f,bk);float ash=ss(.10f,.45f,n3(p.x*11,p.y*14,p.z*11+L*3)+.35f*n.y-.1f);
+        o->alb=cmix((C){.030f,.018f,.014f},(C){.125f,.072f,.050f},k);o->alb=cmix(o->alb,(C){.25f,.185f,.150f},ash*k*.45f);
+        /* embers: on the undersides and where logs meet, eaten in from the edges */
+        float un=ss(.15f,-.75f,n.y),near=9;FOR(m,4)if(m!=L)near=fminf(near,dlog_(m,p));float ht=.80f*un+1.0f*ss(.045f,.004f,near)+.55f*ss(.05f,.0f,edge)*ss(.2f,-.3f,n.y);
+        float nn=n3(p.x*9,p.y*13,p.z*9)*1.35f+.35f*n3(p.x*27,p.y*27,p.z*27);
+        o->em=ss(.35f,1.30f,ht+nn*.9f)*(.55f+.55f*(1-k));}}
+    else if(id==0){float hp=coals(p.x,p.z);float hot=ss(.46f,.10f,fabsf(p.x-.03f))*ss(.36f,.08f,fabsf(p.z-.03f));float nn=n3(p.x*8,p.z*8,3);
+      o->alb=cmix((C){.085f,.058f,.046f},(C){.030f,.018f,.014f},ss(.012f,.03f,hp));o->alb=cmul(o->alb,.9f+.35f*n3(p.x*34,p.z*34,1));
+      o->em=hot*ss(.20f,.95f,hot+nn*.9f)*(.40f+.80f*ss(.95f,.35f,n.y))*ss(.010f,.022f,hp)*ss(-.22f,.30f,n3(p.x*30,p.y*30,p.z*30)+.6f*n3(p.x*70,p.y*70,p.z*70))*1.15f;}
+    else { /* brick back wall */
+      float bh_=.088f,bw_=.225f;float row=floorf(p.y/bh_);float bx=p.x/bw_+.5f*(((int)row)&1)+.13f;float ci=floorf(bx);float ex=fminf(bx-ci,1-bx+ci)*bw_,ey=fminf(p.y/bh_-row,1-p.y/bh_+row)*bh_;
+      float ed=fminf(ex,ey)+.0025f*n3(p.x*45,p.y*45,1);float m=ss(.0015f,.0110f,ed);int h=P[P[((int)ci+20)&255]+(((int)row+20)&255)];
+      float v=.80f+.13f*sinf(h*1.3f)+.22f*n3(p.x*24,p.y*24,h);C b=cmul((C){.088f,.043f,.030f},v);b=cmul(b,.45f+.55f*ss(.1f,.9f,p.y));/* soot low down */
+      o->alb=cmix((C){.034f,.019f,.014f},b,m);float s=ss(.0025f,.010f,ed);n.y+=(1-s)*((p.y/bh_-row)<.5f?-.28f:.28f);n=vn(n);}
+    FOR(k,3){V3 L=vs(li[k],p);float d2=vd(L,L);L=vn(L);float df=vd(n,L);df=id==9||id==0?cl(df*.85f+.15f):cl(df*.8f+.2f)*cl(df*.8f+.2f)*1.15f;o->l[k]=df*ao/(d2+.055f)*(k==2?.05f:.13f);}
+    if(end)o->l[2]+=.045f*ao;
+    O->alb=cadd(O->alb,cmul(o->alb,.25f));FOR(k,3)O->l[k]+=o->l[k]*.25f;O->em+=o->em*.25f;O->z+=o->z*.25f;O->ph+=o->ph*.25f;}
+  }}
+static float flame(float x,float Y,int layer,float *heat){ /* a few soft tongues that lean, stretch and settle */
+  static const float cx[2][5]={{-.215f,-.095f,.030f,.150f,.265f},{-.150f,.075f,.205f,9,9}},ht[2][5]={{.29f,.41f,.47f,.37f,.25f},{.20f,.25f,.16f,0,0}},wd[2][5]={{.082f,.112f,.120f,.104f,.076f},{.050f,.058f,.044f,0,0}};
+  float t=T,b0=layer?.10f:.085f,h=Y-b0;if(h<-.06f||h>.72f||fabsf(x)>.5f)return 0;float up=ss(0,.45f,h);
+  float w1=fbm(x*2.2f+4+layer*20,h*2.1f-t*32,t*8,256,32,8,3),w2=pn(x*7+9,h*5.5f-t*96+layer*5,t*16,256,96,16);
+  float xx=x+.21f*w1*up+.030f*w2*ss(0,.2f,h);float s=0,ps=0;
+  FOR(k,layer?3:5){float a=k*1.9f+layer*3;float br=1+.17f*sinf(TAU*t*(5+k)+a)+.12f*sinf(TAU*t*(11+2*k)+a*2)+.22f*pn(k*3.7f+.5f,t*16,.5f+layer,256,16,256);
+    float H_=ht[layer][k]*br,p=h/H_;if(p>1.25f)continue;float q=cl(p);float w=wd[layer][k]*(.62f+.75f*q*(1-q))*powf(1-q+.001f,.62f)+.004f;
+    float dx=(xx-cx[layer][k]-.02f*sinf(TAU*t*(3+k)+a)*up)/w;float v=expf(-dx*dx*1.25f)*ss(1.18f,.35f,p)*ss(-.05f,.055f,h+.02f*w2);
+    s=1-(1-s)*(1-v*.93f);ps+=v*(1-q);}
+  float er=fbm(xx*7+2,h*4.2f-t*64,t*8+3,256,64,8,3);s*=1-.55f*cl(.5f+er*1.6f)*ss(.02f,.42f,h);
+  *heat=ps/(s+.25f);return s;}
+static C s_fire(float x,float y,float bot,int ix,int iy){
+  Fp*f=&fp[iy*rw+ix];float t=T,Y=y-bot-FB;
+  float g=1+.05f*sinf(TAU*t*17+1)+.045f*sinf(TAU*t*29)+.10f*pn(t*32,.5f,.5f,32,256,256);
+  float l0=g+.10f*pn(t*24,3.5f,.5f,24,256,256),l1=g+.10f*pn(t*24,7.5f,.5f,24,256,256);
+  C lc=(C){1.0f,.40f,.115f};C c=cmul((C){f->alb.r*lc.r,f->alb.g*lc.g,f->alb.b*lc.b},(f->l[0]*l0+f->l[1]*l1+f->l[2]*g)*1.15f);
+  float pu=.72f+.28f*sinf(TAU*(t*7+f->ph))*.8f+.12f*sinf(TAU*(t*4-f->ph*.7f));float e=f->em*pu;
+  c=cadd(c,cadd(cmul((C){.52f,.085f,.012f},e*.85f),cmul((C){.35f,.17f,.030f},e*e*e*.8f)));
+  FOR(L,2){float occ=L?1:ss(.03f,-.05f,f->z);if(occ<=0)continue;float ht=0;float s=flame(x,Y,L,&ht)*occ*(L?.55f:1);if(s<=0)continue;
+    float v=s*s*(1.35f-.35f*s),co=ss(.35f,.95f,s)*cl(ht*1.15f);
+    c=cmul(c,1-.55f*v);c=cadd(c,cmul((C){.66f,.165f,.022f},v*.62f));c=cadd(c,cmul((C){.62f,.36f,.085f},co*co*.60f));}
+  float gx=x,gy=Y-.24f;c=cadd(c,cmul((C){.070f,.0165f,.0048f},g*expf(-(gx*gx*5.f+gy*gy*4.2f))));
+  return cadd(c,(C){.0026f,.0013f,.0011f});}
 typedef struct{float x,ph,s,a,f,b;int k,n;} Sp;static Sp spk[90];
 static void splat(float cx,float cy,float r,C c){float mn=W<H?W:H;float X=cx*mn+W*.5f-.5f,Y=H*.5f-cy*mn-.5f;float R=r*3.2f+1;
   for(int j=(int)(Y-R);j<=Y+R+1;j++)for(int i=(int)(X-R);i<=X+R+1;i++){if(i<0||j<0||i>=W||j>=H)continue;float dx=i-X,dy=j-Y;float g=expf(-(dx*dx+dy*dy)/(2*r*r));float*o=F+3*(j*W+i);o[0]+=c.r*g;o[1]+=c.g*g;o[2]+=c.b*g;}}
@@ -219,11 +271,12 @@ static void splat(float cx,float cy,float r,C c){float mn=W<H?W:H;float X=cx*mn+
 int main(int ac,char**av){
   const char*S=av[1];W=atoi(av[2]);H=atoi(av[3]);int nf=atoi(av[4]),f0=atoi(av[5]),f1=atoi(av[6]),step=ac>7?atoi(av[7]):1;
   FOR(i,256)P[i]=i;for(int i=255;i>0;i--){int j=rnd()*(i+1);uint8_t t=P[i];P[i]=P[j];P[j]=t;}FOR(i,256)P[i+256]=P[i];
-  int soft=!strcmp(S,"chill")||!strcmp(S,"cozy");sc=soft?2:1;rw=W/sc;rh=H/sc;
+  int soft=!strcmp(S,"chill");sc=soft?2:1;rw=W/sc;rh=H/sc;
   B=calloc(rw*(size_t)rh*4,4);F=calloc(W*(size_t)H*3,4);uint16_t*out=malloc(W*(size_t)H*6);float mn=W<H?W:H;VH=H/mn;VW=W/mn;
   if(!strcmp(S,"sleep")){sleepinit();nst=VH>VW?900:900;FOR(i,nst){float x=(rnd()-.5f)*VW,y=(rnd()-.5f)*VH;float band=x*.86f+y*.5f-.1f;if(rnd()>.35f+.65f*expf(-band*band*9)){i--;continue;}
      float m=powf(rnd(),7);st[i]=(St){x,y,.05f+.62f*m,rnd()*TAU,.80f*(.62f+.75f*m)*mn/828,.18f+.3f*rnd(),4+(int)(rnd()*12)};}}
   if(!strcmp(S,"relax")){if(VW>VH){Y0=.06f;my=.235f;}FOR(i,NW){float lam=.085f*powf(42,(i+.5f)/NW);float k=TAU/lam;float th=(rnd()-.5f)*2.3f*(1-.45f*(float)i/NW)+M_PI*.5f+.25f;wk[i]=k;wkx[i]=k*cosf(th);wkz[i]=k*sinf(th)*-1;wa[i]=.047f*powf(lam,.02f)/k;wph[i]=rnd()*TAU;wn[i]=(int)roundf(sqrtf(k)*.26f*SEC/TAU*2.2f);if(wn[i]<1)wn[i]=1;}}
+  if(!strcmp(S,"cozy"))fireinit();
   if(!strcmp(S,"unwind")){bw=W/BS;bh=H/BS;bg=malloc(bw*bh*12);
     C pal[6]={{.34f,.150f,.045f},{.30f,.120f,.032f},{.26f,.050f,.026f},{.24f,.135f,.060f},{.050f,.066f,.044f},{.21f,.040f,.030f}};
     nbk=0;int n=VW>VH?58:44;FOR(i,n){float d=rnd();float y=-.60f+powf(rnd(),1.7f)*1.5f;if(VW>VH)y=-.40f+powf(rnd(),1.3f)*.8f;int pi=(int)(rnd()*7);C c=pal[pi>5?0:pi==4&&rnd()<.5f?1:pi];bk[nbk++]=(Bk){(rnd()-.5f)*(VW+.2f),y,.035f+.085f*d,cmul(c,.12f+.80f*powf(rnd(),2.2f)),0,rnd()};}
@@ -251,7 +304,7 @@ int main(int ac,char**av){
     } else {
       #pragma omp parallel for schedule(dynamic,8)
       for(int j=0;j<rh;j++)for(int i=0;i<rw;i++){PIX(i,j,rw,rh);C c;float m=0;
-        if(S[0]=='s')c=s_sleep(x,y,&m,i,j);else if(S[0]=='r')c=s_sea(x,y,1/mn);else if(S[0]=='b')c=s_breathe(x,y,1/mn);else c=s_fire(x,y,-VH*.5f);
+        if(S[0]=='s')c=s_sleep(x,y,&m,i,j);else if(S[0]=='r')c=s_sea(x,y,1/mn);else if(S[0]=='b')c=s_breathe(x,y,1/mn);else c=s_fire(x,y,-VH*.5f,i,j);
         float*o=B+4*(j*rw+i);o[0]=c.r;o[1]=c.g;o[2]=c.b;o[3]=m;}
     }
     if(strcmp(S,"unwind")){
@@ -260,9 +313,9 @@ int main(int ac,char**av){
         float u=(i+.5f)/sc-.5f,v=(j+.5f)/sc-.5f;if(u<0)u=0;if(v<0)v=0;if(u>rw-1.001f)u=rw-1.001f;if(v>rh-1.001f)v=rh-1.001f;int a=u,b=v;float fa=u-a,fb=v-b;float*p=B+4*(b*rw+a),*q=p+4*rw;FOR(k,3)o[k]=mix(mix(p[k],p[k+4],fa),mix(q[k],q[k+4],fa),fb);}
     }
     if(S[0]=='s')FOR(i,nst){St*s=&st[i];int a=((s->x*mn+W*.5f)/sc),b=((H*.5f-s->y*mn)/sc);if(a<0||b<0||a>=rw||b>=rh)continue;float m=B[4*(b*rw+a)+3];float tw=1-s->tw+s->tw*sinf(TAU*s->k*T+s->ph);float k=s->b*tw*m;if(k<.002f)continue;splat(s->x,s->y,s->s,cmul((C){1,.80f,.62f},k));}
-    if(S[0]=='c'&&S[1]=='o')FOR(i,(VW>VH?90:70)){Sp*s=&spk[i];float p=T*s->k+s->ph;int cyc=(int)floorf(p);p-=floorf(p);cyc%=s->k;float jx=sinf((cyc+1)*12.9f+i)*.12f;float hmax=s->s*(VH>VW?1.9f:1.0f);float yy=-VH*.5f+.13f+hmax*(p*1.25f-.25f*p*p);
-        float xx=s->x*(1-.3f*p)+jx+s->a*sinf(TAU*p*s->f+i)*(.3f+p)+.03f*sinf(TAU*p*s->f*2.7f+i*2);float life=ss(0,.05f,p)*powf(1-p,1.4f);if(sinf(i*7.1f+cyc*3.3f)<-.15f)continue;float fl=.75f+.25f*sinf(TAU*p*17+i);
-        splat(xx,yy,(1.05f+.75f*s->b*(1-p))*mn/828,cmul((C){1.0f,.36f+.12f*(1-p),.07f},life*s->b*fl*.85f));}
+    if(S[0]=='c'&&S[1]=='o')FOR(i,9){Sp*s=&spk[i];int k=s->k-2;float p=T*k+s->ph;int cyc=(int)floorf(p);p-=floorf(p);cyc%=k;if(sinf(i*7.1f+cyc*3.3f)<-.2f)continue; /* a few slow sparks */
+        float jx=sinf((cyc+1)*12.9f+i)*.10f,yy=-VH*.5f+FB+.20f+s->s*.80f*(p*1.4f-.4f*p*p),xx=s->x*.55f*(1-.3f*p)+jx+s->a*.8f*sinf(TAU*p*s->f*.6f+i)*(.2f+p);
+        float life=ss(0,.12f,p)*powf(1-p,1.5f);splat(xx,yy,(1.0f+.7f*s->b*(1-p))*mn/828,cmul((C){1.0f,.36f+.12f*(1-p),.07f},life*s->b*.8f));}
     #pragma omp parallel for
     for(int j=0;j<H;j++){uint32_t r=(j*2654435761u)^(fi*40503u+77);if(!r)r=1;for(int i=0;i<W;i++){float*o=F+3*(j*W+i);uint16_t*q=out+3*(j*W+i);r^=r<<13;r^=r>>17;r^=r<<5;float n=((r&1023)+((r>>10)&1023))/1023.f-1;
         FOR(k,3){float v=o[k];v=v/(1+v*.55f);v=powf(v<0?0:v,1/2.2f);v=1.42f*powf(v,1.62f);v=v>.62f?.62f+(v-.62f)*.55f:v;v+=n*(.45f/255);v=v<0?0:v>1?1:v;q[k]=(uint16_t)(v*65535);}}}

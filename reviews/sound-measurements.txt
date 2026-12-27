@@ -1,20 +1,35 @@
-Measured from the published one-hour files.
+Measured from the published one-hour files (32 kHz stereo AAC, 64 kbit/s). Nobody has listened to them: these are numbers, not opinions.
 
-SLEEP: integrated -19.5 LUFS, true peak -7.7 dBFS. Loudness at 0-0:10 -24.1, 1-2min -17.3, 10min -17.9, 30min -20.5, 52min -20.6, 56min -25.3, 58min -35.5, last 30s -57.4
-   loudness 5th-95th pct during steady part: -22.1..-16.8 LUFS; biggest 0.4s rise 1.2 dB (at 1233s)
-   energy by band: 20-100Hz 4%, 100-250Hz 85%, 250-500Hz 8%, 500-1000Hz 2%, 1000-2000Hz 1%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [174.0, 176.0, 172.0, 262.0, 260.0, 131.0] | slow swell periods (s) [23.1, 27.3, 30.0, 33.3, 37.5]
-RELAX: integrated -19.9 LUFS, true peak -3.3 dBFS. Loudness at 0-0:10 -24.2, 1-2min -18.4, 10min -18.0, 30min -20.8, 52min -20.8, 56min -24.7, 58min -34.6, last 30s -56.2
-   loudness 5th-95th pct during steady part: -26.4..-15.8 LUFS; biggest 0.4s rise 2.7 dB (at 2311s)
-   energy by band: 20-100Hz 26%, 100-250Hz 33%, 250-500Hz 21%, 500-1000Hz 10%, 1000-2000Hz 5%, 2000-4000Hz 1%, 4000-12000Hz 0% | strongest tones [324.0, 107.0, 109.0, 217.0, 105.0, 322.0] | slow swell periods (s) [13.0, 15.0, 15.8, 16.7, 18.8]
-CHILL: integrated -23.2 LUFS, true peak -9.4 dBFS. Loudness at 0-0:10 -29.0, 1-2min -22.0, 10min -22.1, 30min -23.6, 52min -23.5, 56min -29.0, 58min -38.3, last 30s -59.6
-   loudness 5th-95th pct during steady part: -25.5..-21.0 LUFS; biggest 0.4s rise 3.2 dB (at 1430s)
-   energy by band: 20-100Hz 5%, 100-250Hz 52%, 250-500Hz 35%, 500-1000Hz 8%, 1000-2000Hz 0%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [297.0, 109.0, 264.0, 111.0, 133.0, 248.0] | slow swell periods (s) [27.3, 30.0, 37.5, 60.0, 75.0]
-BREATHE: integrated -22.5 LUFS, true peak -6.1 dBFS. Loudness at 0-0:10 -29.4, 1-2min -21.5, 10min -21.8, 30min -23.2, 52min -23.2, 56min -27.9, 58min -38.0, last 30s -59.7
-   loudness 5th-95th pct during steady part: -32.9..-18.5 LUFS; biggest 0.4s rise 3.7 dB (at 1781s)
-   energy by band: 20-100Hz 19%, 100-250Hz 35%, 250-500Hz 30%, 500-1000Hz 11%, 1000-2000Hz 3%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [197.0, 297.0, 199.0, 396.0, 299.0, 395.0] | slow swell periods (s) [5.0, 5.1, 9.7, 10.0, 10.3]
-UNWIND: integrated -23.0 LUFS, true peak -9.5 dBFS. Loudness at 0-0:10 -28.3, 1-2min -21.3, 10min -22.0, 30min -23.6, 52min -23.8, 56min -28.7, 58min -38.5, last 30s -60.3
-   loudness 5th-95th pct during steady part: -24.5..-21.1 LUFS; biggest 0.4s rise 0.9 dB (at 1554s)
-   energy by band: 20-100Hz 23%, 100-250Hz 23%, 250-500Hz 15%, 500-1000Hz 14%, 1000-2000Hz 14%, 2000-4000Hz 8%, 4000-12000Hz 1% | strongest tones [285.0, 143.0, 141.0, 283.0, 59.0, 49.0] | slow swell periods (s) [30.0, 33.3, 60.0, 75.0, 100.0]
-COZY: integrated -20.4 LUFS, true peak -6.2 dBFS. Loudness at 0-0:10 -26.1, 1-2min -19.1, 10min -19.6, 30min -20.8, 52min -20.8, 56min -25.5, 58min -35.9, last 30s -57.8
-   loudness 5th-95th pct during steady part: -21.8..-18.8 LUFS; biggest 0.4s rise 3.0 dB (at 1046s)
-   energy by band: 20-100Hz 26%, 100-250Hz 49%, 250-500Hz 18%, 500-1000Hz 4%, 1000-2000Hz 0%, 2000-4000Hz 0%, 4000-12000Hz 0% | strongest tones [137.0, 135.0, 205.0, 139.0, 271.0, 273.0] | slow swell periods (s) [2.0, 37.5, 42.9, 50.0]
+WHOLE HOUR
+I = integrated loudness, peak = highest sample, maxrise.4s = biggest jump between neighbouring 0.4 s stretches (dB) and when, zero-gaps = dropouts, minutes = level in dB at those minutes
+sleep   3600.000000 s I -23.5 LUFS peak -9.9 maxrise.4s 1.4 @ 2890s p99.9 1.1 min.4s -26.4 med -25.0 zero-gaps 0 | minutes 0,1,10,30,50,54,57,59: -24 -24 -24 -25 -25 -26 -34 -53
+relax   3600.000000 s I -23.1 LUFS peak -4.0 maxrise.4s 4.5 @ 354s p99.9 4.1 min.4s -38.1 med -29.2 zero-gaps 0 | minutes 0,1,10,30,50,54,57,59: -25 -25 -25 -26 -26 -26 -35 -53
+chill   3600.000000 s I -23.8 LUFS peak -9.8 maxrise.4s 4.2 @ 1914s p99.9 3.0 min.4s -31.3 med -26.0 zero-gaps 0 | minutes 0,1,10,30,50,54,57,59: -25 -24 -25 -27 -26 -27 -35 -54
+breathe 3600.000000 s I -23.1 LUFS peak -8.1 maxrise.4s 5.0 @ 260s p99.9 4.6 min.4s -42.7 med -28.1 zero-gaps 0 | minutes 0,1,10,30,50,54,57,59: -26 -26 -26 -28 -28 -29 -36 -55
+unwind  3600.000000 s I -23.3 LUFS peak -9.2 maxrise.4s 1.6 @ 2503s p99.9 1.3 min.4s -30.2 med -28.1 zero-gaps 0 | minutes 0,1,10,30,50,54,57,59: -27 -26 -27 -29 -29 -30 -37 -56
+cozy    3600.000000 s I -24.4 LUFS peak -3.6 maxrise.4s 2.4 @ 2507s p99.9 1.9 min.4s -29.2 med -26.2 zero-gaps 0 | minutes 0,1,10,30,50,54,57,59: -25 -25 -25 -27 -27 -28 -35 -54
+focus   3600.000000 s I -23.5 LUFS peak -9.1 maxrise.4s 4.4 @ 200s p99.9 2.2 min.4s -32.8 med -28.2 zero-gaps 0 | minutes 0,1,10,30,50,54,57,59: -31 -31 -27 -29 -29 -30 -37 -56
+   chimes: half-rise offset from schedule ms min/max -100/70, in-band jump dB min 13.8; closing bell(570 enters .35s late) 60 ms, 16.3 dB in band
+   broadband 0.1s level over bed just before, dB: in 3.8 hold 1.8 out 3.8 hold 1.6
+
+ONE MINUTE, FROM 10:00
+centroid = average pitch of the sound, env = loudness swing (dB), last columns = % of tone shared with sleep, relax, chill, breathe, unwind, cozy, focus
+== full
+sleep    LUFS  -22.6 peak -10.6 rms  -26.4 centroid   186 env  1.3 rise.4s  1.3 onsets/s  0.7 | 100  68  52  39  30  57  30
+relax    LUFS  -21.7 peak  -5.2 rms  -27.6 centroid   390 env 16.0 rise.4s  4.6 onsets/s  0.7 |  68 100  40  61  57  77  57
+chill    LUFS  -22.6 peak -10.7 rms  -25.2 centroid   263 env  4.2 rise.4s  3.0 onsets/s  0.4 |  52  40 100  45  33  27  33
+breathe  LUFS  -22.0 peak  -9.0 rms  -28.5 centroid   626 env 17.4 rise.4s  4.8 onsets/s  0.1 |  39  61  45 100  56  51  56
+unwind   LUFS  -22.0 peak -10.4 rms  -30.3 centroid  1438 env  2.7 rise.4s  1.7 onsets/s  1.2 |  30  57  33  56 100  37  98
+cozy     LUFS  -23.5 peak  -6.0 rms  -28.2 centroid   288 env  2.6 rise.4s  2.3 onsets/s  2.0 |  57  77  27  51  37 100  37
+focus    LUFS  -22.0 peak -10.6 rms  -30.3 centroid  1435 env  2.6 rise.4s  2.1 onsets/s  0.9 |  30  57  33  56  98  37 100
+== phone >400
+sleep    LUFS  -22.6 peak -10.6 rms  -35.5 centroid   626 env  0.8 rise.4s  1.1 onsets/s  0.1 | 100  51  47  73  38  40  38
+relax    LUFS  -21.7 peak  -5.2 rms  -32.4 centroid  1505 env 19.3 rise.4s  6.9 onsets/s  0.1 |  51 100  21  71  75  76  75
+chill    LUFS  -22.6 peak -10.7 rms  -32.1 centroid   417 env  5.7 rise.4s  5.1 onsets/s  0.1 |  47  21 100  25  18   9  17
+breathe  LUFS  -22.0 peak  -9.0 rms  -30.2 centroid   995 env 21.5 rise.4s  5.6 onsets/s  0.0 |  73  71  25 100  54  66  54
+unwind   LUFS  -22.0 peak -10.4 rms  -31.4 centroid  2230 env  2.8 rise.4s  1.8 onsets/s  1.0 |  38  75  18  54 100  56  98
+cozy     LUFS  -23.5 peak  -6.0 rms  -34.3 centroid  1625 env  3.9 rise.4s  3.6 onsets/s  4.7 |  40  76   9  66  56 100  57
+focus    LUFS  -22.0 peak -10.6 rms  -31.4 centroid  2249 env  2.5 rise.4s  1.7 onsets/s  0.8 |  38  75  17  54  98  57 100
+
+Cozy: 4.6 crackles a second stand 9 dB or more clear of the fire (above 1.5 kHz).
+Breathe: in-breath tone (594 Hz) peaks 3.0 s into each 10 s cycle, out-breath tone (445 Hz) at 5.3 s, the same at the start and at 50 minutes.
